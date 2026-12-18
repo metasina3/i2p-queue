@@ -150,9 +150,18 @@ function exchangeFragment() {
   const invite = fragment.get('invite')
   if (invite) return api('auth/staff/invite', 'POST', { invite })
 }
-const inviteLogin = exchangeFragment()
-if (role === 'staff') prepareStaffInstall()
-// The login effect will present any error. Attach a handler immediately in case
-// a fast rejection arrives before React mounts.
-void inviteLogin?.catch(() => undefined)
-createRoot(document.getElementById('root')!).render(role ? <Protected role={role} inviteLogin={inviteLogin} /> : <TV />)
+const root = createRoot(document.getElementById('root')!)
+let entry = 0
+function render() {
+  const inviteLogin = exchangeFragment()
+  // The login effect presents any error, including a fast rejection before React mounts.
+  void inviteLogin?.catch(() => undefined)
+  root.render(role ? <Protected key={entry++} role={role} inviteLogin={inviteLogin} /> : <TV />)
+}
+if (role === 'staff') {
+  prepareStaffInstall()
+  window.addEventListener('hashchange', () => {
+    if (new URLSearchParams(location.hash.slice(1)).has('invite')) render()
+  })
+}
+render()

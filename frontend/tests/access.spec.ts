@@ -1,5 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import jsQR from 'jsqr'
+import { PNG } from 'pngjs'
 import { expect, test, type Page } from '@playwright/test'
 
 const adminPassword = process.env.TEST_ADMIN_PASSWORD ?? 'synthetic-only-admin'
@@ -60,14 +62,16 @@ test('faculty access, session revocation, downloads and staff installation', asy
     await dialog.getByRole('button', { name: 'دریافت تصویر' }).click()
     const downloadedQR = await qrDownload
     expect(downloadedQR.suggestedFilename()).toBe('faculty-qr.png')
-    expect((await readFile((await downloadedQR.path())!)).subarray(1, 4).toString()).toBe('PNG')
+    const qr = PNG.sync.read(await readFile((await downloadedQR.path())!))
+    const decoded = jsQR(new Uint8ClampedArray(qr.data), qr.width, qr.height)
+    expect(decoded?.data === link).toBe(true)
     await downloadedQR.delete()
 
     const connections: string[] = []
     const sockets: string[] = []
     phone.on('websocket', socket => sockets.push(socket.url()))
     phone.on('request', req => connections.push(req.url()))
-    await phone.goto(link)
+    await phone.goto(decoded!.data)
     await expect(phone.getByRole('heading', { name: facultyName })).toBeVisible()
     expect(new URL(phone.url()).hash).toBe('')
     expect(connections.every(url => !url.includes('#') && !url.includes(password))).toBe(true)

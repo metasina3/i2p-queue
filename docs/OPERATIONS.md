@@ -6,8 +6,9 @@
 
 ```sh
 umask 077
-tar -xzf i2p-queue-deploy-<version>.tar.gz
-cd i2p-queue-deploy-<version>
+read -r -p 'Release version (vX.Y.Z): ' queue_version
+tar -xzf "i2p-queue-deploy-${queue_version}.tar.gz"
+cd "i2p-queue-deploy-${queue_version}"
 cp .env.example .env
 chmod 600 .env
 ```
