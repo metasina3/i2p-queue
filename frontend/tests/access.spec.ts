@@ -11,7 +11,7 @@ async function screenshot(page: Page, name: string, mask: boolean = false) {
   const dir = process.env.TEST_ACCESS_SHOTS
   if (!dir) return
   await mkdir(dir, { recursive: true })
-  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true, animations: 'disabled',
+  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: !name.startsWith('admin-'), animations: 'disabled',
     mask: mask ? [page.locator('.invite-print canvas')] : [], maskColor: '#f1eee9' })
 }
 
@@ -27,6 +27,12 @@ test('faculty access, session revocation, downloads and staff installation', asy
   const phone = await mobile.newPage()
   const staff = await desktop.newPage()
   const password = `synthetic-only-${crypto.randomUUID()}`
+  const frames: string[] = []
+  for (const page of [admin, phone, staff]) {
+    page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
+      if (typeof payload === 'string') frames.push(payload)
+    }))
+  }
   const request = async (path: string, method: 'POST' | 'DELETE', data?: object) => manager.request.fetch(path, { method, data, headers: { Origin: origin } })
   try {
     await admin.goto('admin')
@@ -66,6 +72,19 @@ test('faculty access, session revocation, downloads and staff installation', asy
     const decoded = jsQR(new Uint8ClampedArray(qr.data), qr.width, qr.height)
     expect(decoded?.data === link).toBe(true)
     await downloadedQR.delete()
+    await admin.emulateMedia({ media: 'print' })
+    await expect(admin.locator('.invite-print canvas')).toBeVisible()
+    await expect(admin.getByText('کپی پیوند ورود', { exact: true })).toBeHidden()
+    const print = await admin.pdf()
+    expect(print.subarray(0, 4).toString()).toBe('%PDF')
+    expect(print.length).toBeGreaterThan(4500)
+    expect([...print.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)]).toHaveLength(1)
+    if (process.env.TEST_PRIVATE_PRINT_FILE) {
+      const { writeFile } = await import('node:fs/promises')
+      await writeFile(process.env.TEST_PRIVATE_PRINT_FILE, print, { mode: 0o600 })
+    }
+    await admin.emulateMedia({ media: 'screen' })
+
 
     const connections: string[] = []
     const sockets: string[] = []
@@ -103,8 +122,17 @@ test('faculty access, session revocation, downloads and staff installation', asy
     await staff.goto(link)
     await expect(staff.getByRole('heading', { name: facultyName })).toBeVisible()
     await expect(dialog.getByText('۲ نشست فعال · ۲ متصل')).toBeVisible()
-    await staff.getByRole('button', { name: 'نوبت بعدی' }).click()
+    const advance = (page: Page) => page.evaluate(async () => {
+      const response = await fetch(new URL('api/staff/actions', document.baseURI), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'next', expected_revision: 1, operation_id: crypto.randomUUID() }),
+      })
+      return response.status
+    })
+    const outcomes = await Promise.all([advance(staff), advance(phone)])
+    expect(outcomes.sort()).toEqual([200, 409])
     await expect(phone.locator('.counter strong')).toHaveText('۱')
+    await expect(staff.locator('.counter strong')).toHaveText('۱')
     await screenshot(admin, 'admin-sessions-qr', true)
     const mobileSession = dialog.locator('.session-list li').filter({ hasText: 'Safari / iOS' })
     await mobileSession.getByRole('button', { name: 'خروج نشست' }).click()
@@ -154,6 +182,9 @@ test('faculty access, session revocation, downloads and staff installation', asy
     await screenshot(admin, 'admin-faculties-light')
     expect(await admin.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light')
     expect(await phone.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light')
+    const bearer = new URLSearchParams(new URL(link).hash.slice(1)).get('invite')!
+    expect(frames.length).toBeGreaterThan(0)
+    expect(frames.every(frame => !frame.includes(password) && !frame.includes(bearer))).toBe(true)
   } finally {
     await Promise.all([manager.close(), desktop.close(), mobile.close()])
   }

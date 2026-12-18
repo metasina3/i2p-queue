@@ -34,14 +34,14 @@ export function Counter({ faculty }: { faculty: PublicFaculty }) {
   </div>
 }
 
-export function Dialog({ title, children, close }: { title: string, children: ReactNode, close: () => void }) {
+export function Dialog({ title, children, close, className }: { title: string, children: ReactNode, close: () => void, className?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current
     dialog?.showModal()
     return () => dialog?.close()
   }, [])
-  return <dialog ref={ref} aria-labelledby="modal-heading" onCancel={e => { e.preventDefault(); close() }}>
+  return <dialog ref={ref} className={className} aria-labelledby="modal-heading" onCancel={e => { e.preventDefault(); close() }}>
     <h2 id="modal-heading">{title}</h2>
     {children}
   </dialog>

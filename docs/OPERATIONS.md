@@ -67,7 +67,7 @@ sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 sudo systemctl reload caddy
 ```
 
-Caddy تبدیل HTTP به HTTPS و ارتقای WebSocket را انجام می‌دهد. برای مسیر سفارشی هر دو مقدار matcher را عوض کنید. برای ریشه، `reverse_proxy` را مستقیماً در بلوک دامنه قرار دهید. `handle` مسیر کامل را به Go می‌رساند. [نمونه‌های آماده Caddy](../deploy/Caddyfile)
+Caddy تبدیل HTTP به HTTPS و ارتقای WebSocket را انجام می‌دهد. اگر HTTPS از پورت عمومی غیراستاندارد استفاده می‌کند، پورت را در نشانی سایت و `PUBLIC_ORIGIN` بنویسید و برای سایت HTTP یک `redir` صریح به همان نشانی بگذارید. برای مسیر سفارشی هر دو مقدار matcher را عوض کنید. برای ریشه، `reverse_proxy` را مستقیماً در بلوک دامنه قرار دهید. `handle` مسیر کامل را به Go می‌رساند. [نمونه‌های آماده Caddy](../deploy/Caddyfile)
 
 ## پراکسی Nginx
 

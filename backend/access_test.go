@@ -283,3 +283,16 @@ func TestStaffManifestAndWorkerRuntimePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestInviteRedemptionIsRateLimited(t *testing.T) {
+	s, cfg, _ := setupStore(t)
+	a := accessServer(t, s, cfg)
+	for i := 0; i < 20; i++ {
+		expectStatus(t, request(a, "POST", "/api/auth/staff/invite", "", `{"invite":"invalid"}`, a.origin), 401)
+	}
+	w := request(a, "POST", "/api/auth/staff/invite", "", `{"invite":"invalid"}`, a.origin)
+	expectStatus(t, w, 429)
+	if w.Header().Get("Retry-After") == "" {
+		t.Fatal("missing Retry-After header")
+	}
+}

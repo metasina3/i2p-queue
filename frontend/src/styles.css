@@ -240,12 +240,25 @@ dialog .queue-controls { margin-block: 12px; }
 .access-confirm { padding: 12px; margin-block-end: 8px; border: 1px solid var(--rule); border-radius: var(--radius); }
 .print-only { display: none; }
 @media print {
-  body:has(.invite-print) #root * { visibility: hidden; }
-  body:has(.invite-print) #root dialog { position: absolute; inset: 0; margin: 0; border: 0; overflow: visible; }
-  body:has(.invite-print) #root .invite-print { position: fixed; inset: 24mm 0 auto; margin: 0; }
-  body:has(.invite-print) #root .invite-print * { visibility: visible; }
+  body:has(.invite-print) #root > :not(.access-dialog),
+  body:has(.invite-print) .access-dialog > :not(.access-grid),
+  body:has(.invite-print) .access-grid > :first-child,
+  body:has(.invite-print) .access-grid > div > :not(section:has(.invite-print)),
+  body:has(.invite-print) section:has(.invite-print) > :not(.invite-print) { display: none; }
+  body:has(.invite-print) .access-dialog {
+    position: absolute;
+    inset: 0 0 auto;
+    margin: 0;
+    padding: 24mm 0 0;
+    border: 0;
+    inline-size: 100%;
+    max-block-size: none;
+    overflow: visible;
+  }
+  body:has(.invite-print) .access-grid { display: block; }
+  body:has(.invite-print) section:has(.invite-print) { border: 0; }
   .invite-print .print-only { display: block; }
-  dialog::backdrop { background: transparent; }
+  .access-dialog::backdrop { background: transparent; }
 }
 
 .install-tip { max-inline-size: 496px; margin-block-start: 16px; padding: 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; }
@@ -255,4 +268,11 @@ dialog .queue-controls { margin-block: 12px; }
 
 @media (max-width: 620px) {
   .list-toolbar { flex-wrap: wrap; }
+}
+
+.access-dialog { inline-size: min(calc(100% - 32px), 848px); }
+.access-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 620px) {
+  .access-grid { grid-template-columns: 1fr; gap: 0; }
+  .staff .page-title { display: grid; gap: 8px; }
 }

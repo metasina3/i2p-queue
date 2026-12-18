@@ -203,6 +203,17 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         expect(rows[0]).toEqual([4, 4, 3])
         await expect(fullHD.locator('.ticket').nth(10).getByRole('heading')).toHaveText(names[10])
         await expect(fullHD.locator('.ticket').first().locator('strong')).toHaveText('۲۴')
+        for (const page of displays) {
+          const border = await page.locator('.ticket').first().evaluate(element => {
+            const css = getComputedStyle(element)
+            return { width: Number.parseFloat(css.borderTopWidth), color: css.borderTopColor, surface: css.backgroundColor }
+          })
+          expect(border.width).toBeGreaterThanOrEqual(1)
+          expect(border.width).toBeLessThanOrEqual(2)
+          expect(border.color).toBe('rgb(208, 130, 80)')
+          expect(border.surface).toBe('rgb(255, 255, 255)')
+        }
+
         await expect(fullHD.locator('.tv-status')).toHaveText('ارتباط برقرار است')
         expect((await readBoard(fullHD)).status.width).toBeLessThan(80)
         await capture(fullHD, 'tv-board-11-1080')

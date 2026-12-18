@@ -20,6 +20,15 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
 fingerprint=$(openssl x509 -in "$qa/tls.crt" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
 docker network create "$network" >/dev/null
 
+expect_redirect() {
+  local from=$1 to=$2 actual
+  actual=$(curl -sS --cacert "$qa/tls.crt" -o /dev/null -w '%{http_code}:%{redirect_url}' "$from")
+  if [[ "$actual" != "308:$to" ]]; then
+    printf 'Redirect from %s returned %s, expected 308:%s\n' "$from" "$actual" "$to" >&2
+    return 1
+  fi
+}
+
 for scenario in 'caddy /queue 3441 3081' 'nginx /festival/rooms 3442 3082'; do
   read -r kind base tls_port http_port <<< "$scenario"
   origin="https://127.0.0.1:$tls_port"
@@ -38,11 +47,13 @@ ENV
   rm -f -- "$envfile"
   if [[ "$kind" == caddy ]]; then
     {
-      printf '{\n  http_port %s\n  https_port %s\n}\n' "$http_port" "$tls_port"
+      printf '{\n\thttp_port %s\n\thttps_port %s\n\tdefault_sni 127.0.0.1\n\tauto_https disable_redirects\n}\n\n' "$http_port" "$tls_port"
       sed -e '/^rooms\.example\.org/,$d' -e "s|^queue.example.org {|https://127.0.0.1:$tls_port {\n  tls /qa/tls.crt /qa/tls.key|" \
         -e "s|127.0.0.1:8080|$queue:8190|" "$repo/deploy/Caddyfile"
+      printf '\nhttp://127.0.0.1:%s {\n\tredir %s{uri} 308\n}\n' "$http_port" "$origin"
     } > "$qa/Caddyfile"
     docker create --name "$proxy" --network "$network" -p "127.0.0.1:$tls_port:$tls_port" -p "127.0.0.1:$http_port:$http_port" \
+      -e "NO_PROXY=$queue,127.0.0.1,localhost" -e "no_proxy=$queue,127.0.0.1,localhost" \
       caddy:2-alpine caddy run --config /qa/Caddyfile --adapter caddyfile >/dev/null
     docker cp "$qa" "$proxy:/qa"
     docker start "$proxy" >/dev/null
@@ -59,13 +70,18 @@ ENV
     docker start "$proxy" >/dev/null
     docker exec "$proxy" nginx -t
   fi
-  curl -fsS --cacert "$qa/tls.crt" --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null "$origin$base/healthz"
-  [[ $(curl -sS -o /dev/null -w '%{http_code}:%{redirect_url}' "http://127.0.0.1:$http_port$base/") == "308:$origin$base/" ]]
-  [[ $(curl -sS --cacert "$qa/tls.crt" -o /dev/null -w '%{http_code}:%{redirect_url}' "$origin$base") == "308:$origin$base/" ]]
+  if ! curl -fsS --cacert "$qa/tls.crt" --retry 8 --retry-all-errors --retry-delay 1 -o /dev/null "$origin$base/healthz"; then
+    docker logs "$proxy" >&2
+    exit 1
+  fi
+  expect_redirect "http://127.0.0.1:$http_port$base/" "$origin$base/"
+  expect_redirect "$origin$base" "$origin$base/"
   for mark in i2p university campus; do
     cmp "$repo/assets/branding/$mark.webp" <(curl -fsS --cacert "$qa/tls.crt" "$origin$base/branding/$mark.webp")
   done
-  TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- queue.spec.ts access.spec.ts --output "$qa/playwright-$kind"
+  for suite in queue access; do
+    NODE_EXTRA_CA_CERTS="$qa/tls.crt" TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- "$suite.spec.ts" --output "$qa/playwright-$kind-$suite"
+  done
   docker rm -fv "$proxy" "$queue" >/dev/null
   printf 'Verified %s HTTPS and WSS at %s.\n' "$kind" "$base"
 done

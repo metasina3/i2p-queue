@@ -130,42 +130,46 @@ export function FacultyAccess({ faculty, online, expired, close, rotate }: {
     setConfirm(undefined)
   }
 
-  return <Dialog title="دسترسی منشیان" close={close}>
+  return <Dialog title="دسترسی منشیان" close={close} className="access-dialog">
     <p className="access-faculty"><bdi>{faculty.name}</bdi></p>
-    <section className="access-section" aria-label="نشست‌های منشی">
-      <h3>نشست‌های منشی</h3>
-      <p aria-live="polite">{fa(faculty.sessions.length)} نشست فعال <span aria-hidden="true">·</span> {online ? `${fa(onlineCount)} متصل` : 'وضعیت اتصال در دسترس نیست'}</p>
-      {faculty.sessions.length > 0 && <ul className="session-list">
-        {faculty.sessions.map((session, index) => <li key={session.id}>
-          <div>
-            <strong>نشست {fa(index + 1)} <bdi dir="ltr" className="session-id">{session.id.slice(0, 8)}</bdi></strong>
-            <span className={`session-connection${online && session.online ? ' connected' : ''}`}>
-              {online ? session.online ? 'متصل' : 'بدون اتصال' : 'نامشخص'}
-            </span>
-            <small><bdi>{session.client || 'مرورگر نامشخص'}</bdi></small>
-            <small>شروع {session.created_at ? accessTime.format(session.created_at * 1000) : 'نامشخص'} · آخرین فعالیت {session.last_seen ? accessTime.format(session.last_seen * 1000) : 'نامشخص'}</small>
+    <div className="access-grid">
+      <section className="access-section" aria-label="نشست‌های منشی">
+        <h3>نشست‌های منشی</h3>
+        <p aria-live="polite">{fa(faculty.sessions.length)} نشست فعال <span aria-hidden="true">·</span> {online ? `${fa(onlineCount)} متصل` : 'وضعیت اتصال در دسترس نیست'}</p>
+        {faculty.sessions.length > 0 && <ul className="session-list">
+          {faculty.sessions.map((session, index) => <li key={session.id}>
+            <div>
+              <strong>نشست {fa(index + 1)} <bdi dir="ltr" className="session-id">{session.id.slice(0, 8)}</bdi></strong>
+              <span className={`session-connection${online && session.online ? ' connected' : ''}`}>
+                {online ? session.online ? 'متصل' : 'بدون اتصال' : 'نامشخص'}
+              </span>
+              <small><bdi>{session.client || 'مرورگر نامشخص'}</bdi></small>
+              <small>شروع {session.created_at ? accessTime.format(session.created_at * 1000) : 'نامشخص'} · آخرین فعالیت {session.last_seen ? accessTime.format(session.last_seen * 1000) : 'نامشخص'}</small>
+            </div>
+            <button disabled={disabled} className="danger" onClick={() => setConfirm(session.id)}>خروج نشست</button>
+          </li>)}
+        </ul>}
+        {faculty.sessions.length > 0 && <button className="danger" disabled={disabled} onClick={() => setConfirm('all')}>خروج همه نشست‌ها</button>}
+      </section>
+      <div>
+        <section className="access-section" aria-label="ورود با رمزینه">
+          <h3>ورود با رمزینه</h3>
+          <p>{issued ? `پیوند فعلی تا ${accessTime.format(faculty.invite_expires_at * 1000)} معتبر است` : 'ساخت پیوند، دسترسی ۲۴ ساعته به این دانشکده می‌دهد'}</p>
+          <div className="buttons">
+            <button disabled={disabled || !faculty.active} onClick={() => void access.run(async () => {
+              setInvite(await api<Invite>(`${base}/invite`, 'POST'))
+            })}><QrCode aria-hidden="true" />{issued ? 'ساخت رمزینه تازه' : 'ساخت رمزینه ورود'}</button>
+            {issued && <button disabled={disabled} className="danger" onClick={() => setConfirm('invite')}>ابطال پیوند</button>}
           </div>
-          <button disabled={disabled} className="danger" onClick={() => setConfirm(session.id)}>خروج نشست</button>
-        </li>)}
-      </ul>}
-      {faculty.sessions.length > 0 && <button className="danger" disabled={disabled} onClick={() => setConfirm('all')}>خروج همه نشست‌ها</button>}
-    </section>
-    <section className="access-section" aria-label="ورود با رمزینه">
-      <h3>ورود با رمزینه</h3>
-      <p>{issued ? `پیوند فعلی تا ${accessTime.format(faculty.invite_expires_at * 1000)} معتبر است` : 'ساخت پیوند، دسترسی ۲۴ ساعته به این دانشکده می‌دهد'}</p>
-      <div className="buttons">
-        <button disabled={disabled || !faculty.active} onClick={() => void access.run(async () => {
-          setInvite(await api<Invite>(`${base}/invite`, 'POST'))
-        })}><QrCode aria-hidden="true" />{issued ? 'ساخت رمزینه تازه' : 'ساخت رمزینه ورود'}</button>
-        {issued && <button disabled={disabled} className="danger" onClick={() => setConfirm('invite')}>ابطال پیوند</button>}
+          {invite && online && faculty.active && <InviteCode key={invite.link} invite={invite} name={faculty.name} />}
+        </section>
+        <section className="access-section" aria-label="رمز مشترک دانشکده">
+          <h3>رمز مشترک دانشکده</h3>
+          <PasswordReveal key={faculty.revision} endpoint={`${base}/password/reveal`} disabled={!online} expired={expired} available={faculty.password_available} />
+          <button className="quiet" disabled={disabled} onClick={rotate}>تغییر رمز دانشکده</button>
+        </section>
       </div>
-      {invite && online && faculty.active && <InviteCode key={invite.link} invite={invite} name={faculty.name} />}
-    </section>
-    <section className="access-section" aria-label="رمز مشترک دانشکده">
-      <h3>رمز مشترک دانشکده</h3>
-      <PasswordReveal key={faculty.revision} endpoint={`${base}/password/reveal`} disabled={!online} expired={expired} available={faculty.password_available} />
-      <button className="quiet" disabled={disabled} onClick={rotate}>تغییر رمز دانشکده</button>
-    </section>
+    </div>
     {confirm && <div className="access-confirm" role="group" aria-label="تأیید ابطال">
       <p>{confirm === 'invite' ? 'پیوند فعلی باطل می‌شود. نشست‌های برقرار ادامه دارند' : confirm === 'all' ? 'همه منشی‌های این دانشکده از سامانه خارج می‌شوند' : 'این نشست از سامانه خارج می‌شود'}</p>
       <div className="buttons">
