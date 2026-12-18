@@ -26,9 +26,25 @@
 
 ## هدف استقرار
 
-مسیر production: https://i2p.urmia.ac.ir/queue/ . محیط تست: دامنه‌ای که مسئول پروژه تعیین می‌کند.
+مسیر پیشنهادی production: https://i2p.urmia.ac.ir/queue/ . محیط تست و مسیر نهایی: دامنه و base path که مسئول پروژه یا مسئول فنی تعیین می‌کند.
 
-اصل: حفظ prefix تا backend (بدون strip)، redirect مسیر /queue به /queue/، static assets و React Router با base مناسب، WebSocket زیر /queue/ws، عدم تداخل با مسیرهای سایت اصلی.
+### تنظیم‌های قابل تغییر در .env (زمان اجرا)
+
+```dotenv
+PUBLIC_ORIGIN=https://i2p.urmia.ac.ir
+BASE_PATH=/queue
+APP_PORT=8080
+HOST_PORT=8080
+HOST_BIND_ADDRESS=127.0.0.1
+ADMIN_USERNAME=
+ADMIN_PASSWORD=
+```
+
+این فقط نمونه مقادیر است. PUBLIC_ORIGIN فقط scheme، نام دامنه و پورت خارجی احتمالی را می‌گیرد؛ مسیر از BASE_PATH مستقل است. برای مثال PUBLIC_ORIGIN=https://example.com و BASE_PATH=/festival/queue آدرس عمومی https://example.com/festival/queue/ را می‌دهد؛ BASE_PATH=/ روی دامنه مستقل ریشه سایت را می‌گیرد. DNS، TLS و تنظیم server block با مسئول سرور است؛ تغییر env به‌تنهایی DNS یا certificate نمی‌سازد.
+
+APP_PORT پورت داخل container است، HOST_PORT پورت روی host و HOST_BIND_ADDRESS آدرس bind میزبان. قرارداد Compose مورد انتظار: mapping با `${HOST_BIND_ADDRESS:-127.0.0.1}:${HOST_PORT:-8080}:${APP_PORT:-8080}` و تنظیم APP_PORT در runtime container. همان image باید بدون build مجدد کار کند. پورت، base path و healthcheck همگام باشند؛ اگر reverse proxy از شبکه Docker متصل است، upstream به نام سرویس و APP_PORT تغییر کند.
+
+اصل: حفظ prefix تنظیم‌شده تا backend (بدون strip)، redirect زیرمسیر بدون slash به نسخه canonical دارای slash؛ در root redirect اضافه نداریم. static assets و React Router با base runtime، WebSocket زیر BASE_PATH/ws، عدم تداخل با مسیرهای سایت اصلی. مثال‌های پراکسی زیر با /queue و HOST_PORT=8080 هستند. اگر base تغییر کرد، matcher/location/redirect و upstream را نیز هماهنگ کنید. برای BASE_PATH=/ فقط روی دامنه/virtual host اختصاصی از location / یا handle catch-all استفاده کنید؛ هرگز مسیر اصلی سایت دانشگاه را ناخواسته در اختیار این برنامه قرار ندهید.
 
 ### نمونه پیشنهادی Caddy (نیازمند تطبیق با کانفیگ میزبان)
 
@@ -91,7 +107,7 @@ location ^~ /queue/ {
 
 - Dockerfile چندمرحله‌ای: ساخت React و Go و بسته‌بندی سرویس در runtime کوچک با کاربر غیر root؛ SQLite روی volume پایدار، خارج از لایه image.
 - Compose تولید از image نسخه‌دار `ghcr.io/metasina3/i2p-queue:vX.Y.Z` استفاده کند؛ یک instance، healthcheck و restart policy. نام دقیق image tag در اولین Release ثبت می‌شود.
-- `.env.example` در مخزن؛ فایل `.env` واقعی فقط روی میزبان و با دسترسی محدود. `ADMIN_USERNAME` و `ADMIN_PASSWORD` برای bootstrap نخست تعیین شوند. رمزها build-time نیستند. نسخه image و تنظیمات آدرس/port و secretهای دیگر به‌صورت جداگانه مستند شوند.
+- `.env.example` در مخزن؛ فایل `.env` واقعی فقط روی میزبان و با دسترسی محدود. `ADMIN_USERNAME` و `ADMIN_PASSWORD` برای bootstrap نخست تعیین شوند. رمزها build-time نیستند. نسخه image، PUBLIC_ORIGIN، BASE_PATH، APP_PORT، HOST_PORT، HOST_BIND_ADDRESS و secretهای دیگر به‌صورت جداگانه مستند شوند.
 - برای استقرار، پس از انتخاب نسخه موجود و تنظیم .env، دستورهای استاندارد `docker compose pull` و `docker compose up -d`؛ بدون نیاز به clone یا build کل سورس در سرور در صورت دریافت فایل‌های استقرار Release.
 - GitHub Actions: روی PR و push آزمون و build؛ روی tag نسخه معتبر پس از موفقیت آزمون‌ها، push ایمیج به GitHub Container Registry (GHCR) با GITHUB_TOKEN و مجوز package write در job انتشار؛ برچسب OCI مرتبط با مخزن و نسخه، image tag ثابت و SHA/digest ثبت شود.
 - GitHub Release شامل نسخه، تغییرات، دستور pull، compose و .env.example قابل دانلود و راهنمای proxy / backup / rollback. هیچ .env واقعی، SQLite اجرایی، رمز یا کلید در artifact منتشر نشود.
