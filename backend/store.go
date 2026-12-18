@@ -401,6 +401,9 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 		} else if kind == "edit" {
 			active = f.Active
 		}
+		if kind == "edit" && f.Active && !active && !m.Confirm {
+			return f, false, errAction
+		}
 		if kind == "create" {
 			err = tx.QueryRowContext(ctx, "INSERT INTO faculties(name,position,active,updated_at) VALUES(?,?,?,?) RETURNING id", name, m.Position, active, now).Scan(&id)
 			if err == nil {

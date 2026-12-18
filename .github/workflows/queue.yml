@@ -1,0 +1,136 @@
+name: Queue CI and release
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: queue-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26.4'
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check Go formatting, vet and race tests
+        working-directory: backend
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Build TypeScript and install Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Test production image across runtime configurations
+        run: |
+          docker build --pull -t i2p-queue:ci .
+          deploy/verify-image.sh i2p-queue:ci
+
+  publish:
+    if: github.ref_type == 'tag' && github.repository == 'metasina3/i2p-queue'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: test
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Publish amd64 and arm64 OCI image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            -t "ghcr.io/$GITHUB_REPOSITORY:$GITHUB_REF_NAME" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/queue-image.json" .
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/queue-image.json")
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: publish
+    permissions:
+      contents: write
+    env:
+      IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Confirm public pull and test the published image
+        run: |
+          set -euo pipefail
+          tag="ghcr.io/$GITHUB_REPOSITORY:$GITHUB_REF_NAME"
+          image="ghcr.io/$GITHUB_REPOSITORY@$IMAGE_DIGEST"
+          anonymous=$(mktemp -d)
+          if ! docker --config "$anonymous" pull "$tag"; then
+            echo "::error::Anonymous pull failed. For a first GHCR publication, set the package visibility to Public and rerun this job."
+            exit 1
+          fi
+          docker --config "$anonymous" pull "$image"
+          docker image inspect "$tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -Fx "$image"
+          npm --prefix frontend ci
+          (cd frontend && npx playwright install --with-deps chromium)
+          deploy/verify-image.sh "$image"
+      - name: Create GitHub Release and deployment bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/i2p-queue-deploy-$GITHUB_REF_NAME"
+          mkdir -p "$bundle/deploy" "$bundle/docs"
+          cp compose.yaml .env.example "$bundle/"
+          cp deploy/Caddyfile deploy/nginx.conf deploy/i2p-queue-proxy.inc deploy/compose.branding.yaml "$bundle/deploy/"
+          cp docs/OPERATIONS.md "$bundle/docs/"
+          image="ghcr.io/$GITHUB_REPOSITORY@$IMAGE_DIGEST"
+          sed -i "s|^QUEUE_IMAGE=.*|QUEUE_IMAGE=$image|" "$bundle/.env.example"
+          tar -C "$RUNNER_TEMP" -czf "$bundle.tar.gz" "$(basename "$bundle")"
+          {
+            printf 'Staging and independent acceptance release.\n\n'
+            printf -- '- Source: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Image: `%s:%s`\n' "ghcr.io/$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+            printf -- '- Digest: `%s`\n' "$IMAGE_DIGEST"
+            printf -- '- Anonymous pull and browser acceptance passed at the default, nested and root paths.\n'
+            printf -- '- [Installation, backup and rollback](%s/%s/blob/%s/docs/OPERATIONS.md)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf -- '- [QA screenshot gallery](%s/%s/blob/%s/docs/QA.md)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          } > "$RUNNER_TEMP/queue-release.md"
+          gh release create "$GITHUB_REF_NAME" "$bundle.tar.gz" --verify-tag --title "I2P Queue $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/queue-release.md"

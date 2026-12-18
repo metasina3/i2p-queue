@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+image=${1:?Usage: deploy/verify-image.sh IMAGE}
+qa=$(mktemp -d "$repo/.image-qa.XXXXXX")
+project="i2p-qa-$(basename "$qa" | cut -d. -f3 | tr '[:upper:]' '[:lower:]')"
+envfile="$qa/test.env"
+compose() { docker compose -p "$project" --env-file "$envfile" -f "$repo/compose.yaml" "$@"; }
+cleanup() {
+  if [[ -f "$envfile" ]]; then compose down --volumes --remove-orphans >/dev/null 2>&1 || true; fi
+  rm -rf -- "$qa"
+}
+trap cleanup EXIT
+umask 077
+
+for scenario in 'default /queue 3101 8121' 'nested /festival/rooms/ 3102 8122' 'root / 3103 8123'; do
+  read -r label base hostport appport <<< "$scenario"
+  cat > "$envfile" <<ENV
+QUEUE_IMAGE=$image
+PUBLIC_ORIGIN=http://127.0.0.1:$hostport
+ALLOW_INSECURE_HTTP=true
+BASE_PATH=$base
+APP_PORT=$appport
+HOST_PORT=$hostport
+ADMIN_USERNAME=qa-admin
+ADMIN_PASSWORD=synthetic-only-admin
+STAFF_LOOKUP_KEY=$(openssl rand -base64 32)
+ENV
+  compose up --wait --wait-timeout 60 --pull never
+  if [[ "$base" != / ]]; then
+    [[ $(curl -s -o /dev/null -w '%{http_code}:%{redirect_url}' "http://127.0.0.1:$hostport${base%/}") == "308:http://127.0.0.1:$hostport${base%/}/" ]]
+    [[ $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$hostport/admin") == 404 ]]
+  fi
+  if [[ "$label" == default ]]; then capture=${TEST_SCREENSHOTS:-}; else capture=; fi
+  TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_SCREENSHOTS="$capture" npm --prefix "$repo/frontend" test
+  before=$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")
+  compose restart queue
+  compose up --wait --wait-timeout 60 --pull never
+  after=$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")
+  [[ "$before" == "$after" ]]
+
+  if [[ "$label" == default ]]; then
+    compose exec -T queue i2p-queue backup /data/qa-backup.db
+    compose cp queue:/data/qa-backup.db "$qa/restored.db"
+    python3 - "$qa/restored.db" <<'PY'
+import sqlite3
+import sys
+
+with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
+    assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    assert db.execute("SELECT COUNT(*) FROM faculties").fetchone() == (6,)
+    assert db.execute("SELECT COUNT(*) FROM queue_events").fetchone() == (7,)
+PY
+  fi
+  compose down --volumes
+  printf 'Verified %s path on APP_PORT=%s and HOST_PORT=%s.\n' "$label" "$appport" "$hostport"
+done

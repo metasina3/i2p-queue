@@ -252,8 +252,8 @@ func (a *server) login(role string) http.HandlerFunc {
 			writeError(w, errInvalid)
 			return
 		}
-		ip := a.clientIP(r)
-		if !a.limiter.allow(ip, time.Now()) {
+		key := role + "|" + a.clientIP(r)
+		if !a.limiter.allow(key, time.Now()) {
 			w.Header().Set("Retry-After", "300")
 			writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "too_many_attempts"})
 			return
@@ -263,7 +263,7 @@ func (a *server) login(role string) http.HandlerFunc {
 			writeError(w, err)
 			return
 		}
-		a.limiter.clear(ip)
+		a.limiter.clear(key)
 		if old := a.token(r); len(old) == 64 {
 			if _, err := a.store.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token=?", tokenHash(old)); err != nil {
 				writeError(w, err)

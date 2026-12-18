@@ -19,25 +19,27 @@
 - «بازنشانی» مختص مدیر است: عدد ۰ و حالت idle، با تأیید صریح. بازنشانی خودکار روزانه نداریم. تاریخچه برای عیب‌یابی باقی می‌ماند.
 - یک شماره همزمان برای هر دانشکده نمایش داده می‌شود. نمایش همزمان شماره فراخوان و شماره داخل جلسه در این نسخه نیست.
 
-## ساختار پیشنهادی
+## ساختار مخزن
 
 ```text
 i2p-queue/
   backend/            Go API, WebSocket, migrations, tests
   frontend/           React + TypeScript (display, staff, admin)
-  deploy/             Caddy/Nginx examples, Dockerfile, Compose
+  deploy/             Caddy/Nginx examples and image verification
+  Dockerfile          multi-stage web, Go and runtime image
+  compose.yaml        deployment with persistent SQLite volume
   docs/               operations, architecture, acceptance
   .github/workflows/  CI
 ```
 
-خروجی React در انتشار production از همان سرویس Go تحت base path قابل تنظیم (پیش‌فرض /queue) سرو می‌شود. مسیرهای API و WS بر SPA fallback مقدم‌اند. در توسعه امکان Vite proxy وجود دارد.
+خروجی React در انتشار production از همان سرویس Go تحت base path قابل تنظیم (پیش‌فرض /queue) سرو می‌شود. مسیرهای API و WS بر SPA fallback مقدم‌اند. برای آزمون مرورگر، خروجی Vite از خود سرویس Go و همان مسیرهای زمان اجرا سرو می‌شود.
 
 ## قرارداد runtime URL و شبکه
 
 - PUBLIC_ORIGIN یک origin عمومی معتبر (scheme + host + optional port، بدون path/query/fragment)؛ با URL واقعی خارجی تطبیق داده شود. در production HTTPS لازم است؛ HTTP صرفاً در محیط توسعه محلی مستند و صریح.
 - BASE_PATH پیش‌فرض /queue، قابل تنظیم به / یا زیرمسیرهای معتبر، حتی nested. نرمال‌سازی slash انتهایی و اعتبارسنجی path؛ رد dot-segment، path traversal، URL کامل، query، fragment و encoded separator. در root نباید // یا redirect loop تولید شود.
 - APP_PORT پیش‌فرض 8080 و قابل تنظیم در محدوده پورت معتبر غیرممتاز؛ برنامه در container روی 0.0.0.0:APP_PORT گوش دهد. HOST_PORT و HOST_BIND_ADDRESS فقط برای انتشار از Compose روی میزبان هستند (پیش‌فرض 8080 و 127.0.0.1). دسترسی عمومی ترجیحاً از reverse proxy باشد، نه bind عمومی مستقیم.
-- همان build/image روی origin، base path و portهای جدید بدون rebuild کار کند. backend runtime public config غیرحساس را در index یا bootstrap config امن فراهم کند؛ React Router basename و asset base در runtime تعیین شوند. مسیرهای static و dynamic imports، favicon/font، API، WS، redirect و لینک‌ها بدون literal /queue تولید شوند. هیچ secret به config frontend نرود.
+- همان build/image روی origin، base path و portهای جدید بدون rebuild کار کند. backend runtime public config غیرحساس را در index یا bootstrap config امن فراهم کند؛ پایه مسیر با تگ base در HTML تعیین می‌شود و React سه مسیر شناخته‌شده را از همان پایه می‌خواند. مسیرهای static و dynamic imports، favicon/font، API، WS، redirect و لینک‌ها بدون literal /queue تولید شوند. هیچ secret به config frontend نرود.
 - مسیر API زیر BASE_PATH/api و WS زیر BASE_PATH/ws؛ WebSocket از scheme و host درست خارجی (HTTPS → WSS) و همان prefix ساخته شود. cookie path برابر base path مؤثر (برای root برابر /) باشد و کنترل Origin براساس PUBLIC_ORIGIN و reverse proxy مورد اعتماد انجام شود. redirectها نباید Host دلخواه کاربر را اعتماد کنند.
 - healthcheck با port و path مؤثر کار کند؛ تغییر base path/port نباید نیازمند دیتابیس جدید باشد. بعد از تغییر origin یا cookie path، ورود مجدد ممکن است لازم باشد.
 - نمونه مسیرها در این سند با /queue پیش‌فرض هستند؛ در استقرار واقعی از base path تنظیم‌شده پیروی می‌کنند.
@@ -54,7 +56,7 @@ SQLite محلی روی volume پایدار در یک instance writable؛ هیچ 
 
 قیود schema برای حالت، عدد غیرمنفی، وابستگی‌ها و کلیدهای یکتا؛ migration تراکنشی. تراکنش کوتاه و سریالی برای تغییر شمارنده، ثبت رخداد و افزایش revision؛ broadcast تنها بعد از commit. عدم موفقیت broadcast، commit را rollback نمی‌کند؛ reconnect و snapshot وضعیت را ترمیم می‌کنند.
 
-## قرارداد پیشنهادی HTTP
+## قرارداد HTTP
 
 تمام مسیرها زیر BASE_PATH/api/ هستند (با مقدار پیش‌فرض: /queue/api/).
 
@@ -73,7 +75,11 @@ SQLite محلی روی volume پایدار در یک instance writable؛ هیچ 
 | POST | /admin/faculties/:id/actions | مدیر |
 | GET | /admin/events | مدیر |
 
-عملیات تغییر state دارای action، expected_revision و operation_id یکتا است. API برای تغییر تکراری، همان نتیجه را برگرداند و برای نسخه قدیمی 409 و وضعیت تازه. بررسی role و faculty_id همیشه سمت سرور انجام می‌شود، نه بر اساس ID ارسالی مرورگر.
+عملیات تغییر state دارای action، expected_revision و operation_id یکتا است. ایجاد و ویرایش دانشکده و تغییر رمز نیز شناسه یکتا و نسخه مورد انتظار دارند؛ نسخه اولیه برای ایجاد صفر است. API برای تغییر تکراری، همان نتیجه را برگرداند و برای نسخه قدیمی 409 و وضعیت تازه. بررسی role و faculty_id همیشه سمت سرور انجام می‌شود، نه بر اساس ID ارسالی مرورگر.
+
+- `GET /staff/operations/:id` و `GET /admin/operations/:id` نتیجه ثبت‌شده همان نقش را برای بررسی درخواست بی‌پاسخ می‌دهند.
+- بازگردانی یا بازنشانی زنجیره بازگردانی را پایان می‌دهد. فراخوان بعدی یا ورود به جلسه، تغییر تازه‌ای برای بازگردانی ایجاد می‌کند.
+- برای جایگزینی نوبت جاری، بازنشانی و غیرفعال‌کردن دانشکده درخواست باید تأیید صریح داشته باشد.
 
 ## اتصال لحظه‌ای
 
@@ -81,7 +87,7 @@ SQLite محلی روی volume پایدار در یک instance writable؛ هیچ 
 
 - روی اتصال، snapshot کامل و نسخه‌ها؛ سرور ترتیب انتشار را تضمین کند یا client نسخه قدیمی را رد کند.
 - پیام وضعیت شامل type، faculty_id، name، number، status، revision و ترتیب نمایش؛ هیچ رمز یا داده خصوصی ندارد.
-- ping/pong در سرور همراه heartbeat قابل مشاهده در browser، با timeout محدود؛ reconnect نمایی با jitter و snapshot جدید.
+- ping/pong و snapshot دوره‌ای هر ۱۰ ثانیه؛ مرورگر پس از ۲۴ ثانیه بدون snapshot اتصال را دوباره برقرار می‌کند. مکث تلاش مجدد نمایی و تصادفی است.
 - نمایشگر وضعیت آخر را در حافظه و یک cache محلی محدود حفظ کند؛ cache فقط برای نمایش stale است، نه منبع حقیقت.
 - نشان متصل فقط پس از دریافت snapshot سرور سبز شود. در قطعی، متن «اتصال قطع شده» ظاهر شود.
 - عملیات منشی/مدیر هنگام قطعی غیرفعال؛ هیچ افزایش optimistic یا صف آفلاین خودکار. در قطع وسط درخواست نتیجه commit با وضعیت سرور و operation_id بررسی شود.
@@ -97,8 +103,8 @@ SQLite محلی روی volume پایدار در یک instance writable؛ هیچ 
 ## امنیت و بهره‌برداری
 
 - TLS از reverse proxy، WSS، cookie HttpOnly/Secure/SameSite و مسیر BASE_PATH مؤثر؛ CSRF/Origin برای mutation.
-- رمز دانشکده باید یکتا و به‌اندازه کافی قوی باشد؛ برای شناسایی با رمز تنها، از شیوه lookup امن (HMAC با کلید جداگانه محیطی) و hash مقاوم در برابر brute-force (Argon2id) برای تأیید استفاده شود. رمز مدیر در payload، URL یا لاگ ثبت نشود.
+- رمز دانشکده باید یکتا و به‌اندازه کافی قوی باشد؛ برای شناسایی با رمز تنها، از شیوه lookup امن (HMAC با کلید ۳۲ بایتی مستقل `STAFF_LOOKUP_KEY`) و hash مقاوم در برابر brute-force (Argon2id) برای تأیید استفاده شود. رمز مدیر در payload، URL یا لاگ ثبت نشود.
 - ابطال نشست‌های قبلی با تغییر رمز، غیرفعال کردن دانشکده یا خروج؛ محدودیت تلاش ورود عمومی و محافظت از منابع WebSocket.
-- endpoint عمومی خواندنی است. هیچ query یا پیام WebSocket حق تغییر state ایجاد نمی‌کند.
+- نشست پس از ۱۲ ساعت منقضی می‌شود. سقف اتصال WebSocket همزمان ۱۲۸ است. endpoint عمومی خواندنی است. هیچ query یا پیام WebSocket حق تغییر state ایجاد نمی‌کند.
 - SQLite فقط از برنامه و ابزار عملیات در دسترس است؛ volume در مسیر عمومی سرو نشود. backup از API امن SQLite یا روش سازگار با WAL، نه کپی فایل خام در لحظه نوشتن.
 - secretها، فایل محیط واقعی، دیتابیس و بکاپ خارج از Git. کد عمومی است اما بازنشر لوگوها جدا از مجوز نرم‌افزار بررسی شود.

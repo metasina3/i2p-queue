@@ -29,3 +29,12 @@
 - Captured and inspected the 18 indexed screenshots in `docs/QA.md`. Full HD and 4K use six synthetic faculties; staff and administration were exercised at 1440 px and 390 px.
 - Commit reference — queue service `e7f3213`; interface work and QA evidence ship with `feat: deliver Persian queue interfaces and browser acceptance`.
 - Current stage — container, reverse proxy, operations and release verification. Remaining — staging acceptance on event equipment, official branding files and public publication.
+
+## 4. Container and release engineering
+
+- Built a multi-stage Linux image with non-root runtime, local fonts, a runtime health check and persistent Compose storage. The Cloud build required passing the environment CA as a build-only secret through an untracked Dockerfile adaptation. TLS verification stayed enabled.
+- Added Compose configuration for image deployment, Caddy and Nginx examples for all three path modes, online backup and administrator recovery commands, and installation, restore and rollback instructions.
+- Added GitHub Actions for Go vet and race testing, TypeScript build, Chromium acceptance against Compose, multi-architecture GHCR publication, anonymous image retesting and Release creation. The Release step checks anonymous access and records the image digest.
+- `go vet`, `go test -race -count=1 ./...` and the npm production dependency audit passed. Default, nested and root image runs and HTTPS proxy checks are in progress.
+- Commit reference — browser evidence `787e42e`; deployment workflow and operating guide ship with `build: package the queue and gate GHCR releases on acceptance`.
+- Current stage — validate release candidate. Remaining — only publish the tested candidate, verify an anonymous pull, and obtain on-site independent acceptance.

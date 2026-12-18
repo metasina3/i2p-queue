@@ -56,6 +56,10 @@ func run(args []string) error {
 	if len(args) == 1 && args[0] == "rotate-admin" {
 		return s.rotateAdmin(ctx, os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD"))
 	}
+	if len(args) == 1 && args[0] == "revoke-sessions" {
+		_, err := s.db.ExecContext(ctx, "DELETE FROM sessions")
+		return err
+	}
 	if len(args) == 2 && args[0] == "backup" {
 		dest, err := filepath.Abs(args[1])
 		if err != nil {
@@ -64,11 +68,16 @@ func run(args []string) error {
 		if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
 			return errors.New("backup destination must be a new file")
 		}
-		_, err = s.db.ExecContext(ctx, "VACUUM INTO ?", dest)
-		return err
+		if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
+			return err
+		}
+		if err := syncPath(dest); err != nil {
+			return err
+		}
+		return syncPath(filepath.Dir(dest))
 	}
 	if len(args) != 0 {
-		return errors.New("usage: i2p-queue [healthcheck | rotate-admin | backup DESTINATION]")
+		return errors.New("usage: i2p-queue [healthcheck | rotate-admin | revoke-sessions | backup DESTINATION]")
 	}
 	a, err := newServer(c, s)
 	if err != nil {
@@ -97,4 +106,13 @@ func run(args []string) error {
 		return nil
 	}
 	return err
+}
+
+func syncPath(path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return file.Sync()
 }

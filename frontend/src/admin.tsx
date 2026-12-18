@@ -156,7 +156,7 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
       path: editingPassword ? path + '/password' : path,
       method: editor.kind === 'edit' ? 'PATCH' : 'POST',
       data: editingPassword ? { password, expected_revision: revision } : {
-        name: values.get('name'), position, active, expected_revision: revision, ...(needsPassword ? { password } : {}),
+        name: values.get('name'), position, active, confirm: confirmDisable, expected_revision: revision, ...(needsPassword ? { password } : {}),
       },
       onComplete: close,
     })

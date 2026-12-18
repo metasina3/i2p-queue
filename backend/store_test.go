@@ -145,7 +145,7 @@ func TestFacultyScopeAndRevocation(t *testing.T) {
 		t.Fatalf("staff identity did not determine faculty: %v %v", at, err)
 	}
 	disabled := false
-	_, _, err = s.mutate(ctx, admin, "admin", "edit", first.ID, mutation{OperationID: op(5), Revision: at.Revision, Name: at.Name, Position: at.Position, Active: &disabled})
+	_, _, err = s.mutate(ctx, admin, "admin", "edit", first.ID, mutation{OperationID: op(5), Revision: at.Revision, Name: at.Name, Position: at.Position, Active: &disabled, Confirm: true})
 	if err != nil {
 		t.Fatal(err)
 	}

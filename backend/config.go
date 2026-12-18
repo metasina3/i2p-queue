@@ -27,7 +27,25 @@ func envDefault(key, fallback string) string {
 	return fallback
 }
 
-var basePattern = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+$`)
+var (
+	basePattern = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+$`)
+	dnsLabel    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+)
+
+func validHostname(host string) bool {
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	if len(host) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
 
 func runtimeConfig() (config, error) {
 	c := config{
@@ -52,7 +70,7 @@ func runtimeConfig() (config, error) {
 		return c, errors.New("APP_PORT must be an unprivileged port")
 	}
 	u, err := url.Parse(c.origin)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.ForceQuery ||
+	if err != nil || !validHostname(u.Hostname()) || u.User != nil || u.Path != "" || u.ForceQuery ||
 		u.RawQuery != "" || u.Fragment != "" || strings.Contains(c.origin, "#") ||
 		u.Host != strings.ToLower(u.Host) || strings.HasSuffix(u.Host, ":") {
 		return c, errors.New("PUBLIC_ORIGIN must be a canonical origin with no path")
