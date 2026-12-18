@@ -68,3 +68,8 @@
 - Real Chromium passed all 16 roster counts at Full HD and 4K, tall viewport resize, roster changes, disconnection and fresh snapshot on reconnect. A distinct rendering fixture passed nine digits and 80-character title stress tests.
 - The first browser run found that the font's measured line box could extend beyond tall, sparse layouts. Reduced the numeral height cap and reran the geometry assertions successfully.
 - Go vet and race tests passed. The production image passed the existing browser lifecycle, restart, backup and restore checks and the new TV matrix under Compose. The lifecycle and TV checks also passed over HTTPS/WSS through Caddy and Nginx with test certificates. The branch is ready for the project owner’s visual acceptance before the next release.
+
+## Owner-requested revision — 2026-12-18
+- Received approval to commit the original I2P, University of Urmia and Science & Technology Campus logo images in the public repository. Added the three WebP assets and recorded the new requirements in [NEXT-REVISION.md](NEXT-REVISION.md).
+- Owner rejected dark TV styling and requested bright TV branding, direct QR access, staff password reveal, live session administration, PWA installation guidance, and PDF/XLSX exports.
+- Status: requirements and assets only; application integration, tests, screenshots and a new release remain pending. The previous visual revision is not accepted. No claim of production deployment.

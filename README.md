@@ -23,6 +23,8 @@ Compose از یک image نسخه‌دار حاوی React، TypeScript و سرو�
 
 ## مستندات
 
+- [الزامات اصلاحی تأییدشدهٔ مالک (در انتظار پیاده‌سازی)](docs/NEXT-REVISION.md)
+
 - [نصب، بهره‌برداری، پشتیبان‌گیری و بازگشت نسخه](docs/OPERATIONS.md)
 - [معماری و قرارداد رفتاری](docs/ARCHITECTURE.md)
 - [طراحی و نمونه‌های ریورس پراکسی](docs/DESIGN-DEPLOYMENT.md)
