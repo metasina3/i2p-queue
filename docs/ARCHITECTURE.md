@@ -30,7 +30,17 @@ i2p-queue/
   .github/workflows/  CI
 ```
 
-خروجی React در انتشار production از همان سرویس Go تحت base path /queue/ سرو می‌شود. مسیرهای API و WS بر SPA fallback مقدم‌اند. در توسعه امکان Vite proxy وجود دارد.
+خروجی React در انتشار production از همان سرویس Go تحت base path قابل تنظیم (پیش‌فرض /queue) سرو می‌شود. مسیرهای API و WS بر SPA fallback مقدم‌اند. در توسعه امکان Vite proxy وجود دارد.
+
+## قرارداد runtime URL و شبکه
+
+- PUBLIC_ORIGIN یک origin عمومی معتبر (scheme + host + optional port، بدون path/query/fragment)؛ با URL واقعی خارجی تطبیق داده شود. در production HTTPS لازم است؛ HTTP صرفاً در محیط توسعه محلی مستند و صریح.
+- BASE_PATH پیش‌فرض /queue، قابل تنظیم به / یا زیرمسیرهای معتبر، حتی nested. نرمال‌سازی slash انتهایی و اعتبارسنجی path؛ رد dot-segment، path traversal، URL کامل، query، fragment و encoded separator. در root نباید // یا redirect loop تولید شود.
+- APP_PORT پیش‌فرض 8080 و قابل تنظیم در محدوده پورت معتبر غیرممتاز؛ برنامه در container روی 0.0.0.0:APP_PORT گوش دهد. HOST_PORT و HOST_BIND_ADDRESS فقط برای انتشار از Compose روی میزبان هستند (پیش‌فرض 8080 و 127.0.0.1). دسترسی عمومی ترجیحاً از reverse proxy باشد، نه bind عمومی مستقیم.
+- همان build/image روی origin، base path و portهای جدید بدون rebuild کار کند. backend runtime public config غیرحساس را در index یا bootstrap config امن فراهم کند؛ React Router basename و asset base در runtime تعیین شوند. مسیرهای static و dynamic imports، favicon/font، API، WS، redirect و لینک‌ها بدون literal /queue تولید شوند. هیچ secret به config frontend نرود.
+- مسیر API زیر BASE_PATH/api و WS زیر BASE_PATH/ws؛ WebSocket از scheme و host درست خارجی (HTTPS → WSS) و همان prefix ساخته شود. cookie path برابر base path مؤثر (برای root برابر /) باشد و کنترل Origin براساس PUBLIC_ORIGIN و reverse proxy مورد اعتماد انجام شود. redirectها نباید Host دلخواه کاربر را اعتماد کنند.
+- healthcheck با port و path مؤثر کار کند؛ تغییر base path/port نباید نیازمند دیتابیس جدید باشد. بعد از تغییر origin یا cookie path، ورود مجدد ممکن است لازم باشد.
+- نمونه مسیرها در این سند با /queue پیش‌فرض هستند؛ در استقرار واقعی از base path تنظیم‌شده پیروی می‌کنند.
 
 ## ذخیره‌سازی
 
@@ -46,7 +56,7 @@ SQLite محلی روی volume پایدار در یک instance writable؛ هیچ 
 
 ## قرارداد پیشنهادی HTTP
 
-تمام مسیرها زیر /queue/api/ هستند.
+تمام مسیرها زیر BASE_PATH/api/ هستند (با مقدار پیش‌فرض: /queue/api/).
 
 | Method | Path | Role |
 | --- | --- | --- |
@@ -86,7 +96,7 @@ SQLite محلی روی volume پایدار در یک instance writable؛ هیچ 
 
 ## امنیت و بهره‌برداری
 
-- TLS از reverse proxy، WSS، cookie HttpOnly/Secure/SameSite و مسیر /queue/؛ CSRF/Origin برای mutation.
+- TLS از reverse proxy، WSS، cookie HttpOnly/Secure/SameSite و مسیر BASE_PATH مؤثر؛ CSRF/Origin برای mutation.
 - رمز دانشکده باید یکتا و به‌اندازه کافی قوی باشد؛ برای شناسایی با رمز تنها، از شیوه lookup امن (HMAC با کلید جداگانه محیطی) و hash مقاوم در برابر brute-force (Argon2id) برای تأیید استفاده شود. رمز مدیر در payload، URL یا لاگ ثبت نشود.
 - ابطال نشست‌های قبلی با تغییر رمز، غیرفعال کردن دانشکده یا خروج؛ محدودیت تلاش ورود عمومی و محافظت از منابع WebSocket.
 - endpoint عمومی خواندنی است. هیچ query یا پیام WebSocket حق تغییر state ایجاد نمی‌کند.
