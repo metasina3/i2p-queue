@@ -1,11 +1,12 @@
 import { Building2, ClipboardList, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { actionLabel, api, ApiError, errorMessage, fa, numberText, statusLabel, type Action, type Faculty, type QueueEvent } from './api'
+import { actionLabel, api, ApiError, errorMessage, fa, numberText, statusLabel, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
+import { FacultyAccess } from './access'
 import { useCommand, useLive, type Commands } from './live'
 
 type Section = 'faculties' | 'events'
-type Editor = { kind: 'create' } | { kind: 'edit' | 'password' | 'queue', faculty: Faculty }
+type Editor = { kind: 'create' } | { kind: 'edit' | 'password' | 'queue' | 'access', faculty: Faculty }
 const eventTime = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'short', timeStyle: 'short' })
 
 function asPosition(value: string) {
@@ -14,7 +15,7 @@ function asPosition(value: string) {
 }
 
 export function Admin({ expired, logout }: { expired: () => void, logout: () => void }) {
-  const live = useLive<Faculty>('admin', expired)
+  const live = useLive<AdminFaculty>('admin', expired)
   const online = live.link === 'live'
   const command = useCommand('admin', online, expired)
   const [section, setSection] = useState<Section>('faculties')
@@ -76,14 +77,14 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
             <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>ترتیب</span><span>شماره جاری</span><span>وضعیت</span><span>مدیریت</span></div>
             <ul aria-label="فهرست دانشکده‌ها">
               {live.faculties.map(f => <li className="faculty-row" key={f.faculty_id}>
-                <div className="faculty-name"><strong><bdi>{f.name}</bdi></strong><small>{f.active ? 'فعال' : 'غیرفعال'}</small></div>
+                <div className="faculty-name"><strong><bdi>{f.name}</bdi></strong><small>{f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست</small></div>
                 <span className="order"><span className="narrow-only">ترتیب </span>{fa(f.position)}</span>
                 <strong className="table-number"><span className="sr-only">شماره جاری </span>{numberText(f)}</strong>
                 <span className={`state-label state-${f.status}`}><i aria-hidden="true" />{statusLabel[f.status]}</span>
                 <div className="row-actions">
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'queue', faculty: f })}>نوبت</button>
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'edit', faculty: f })}>ویرایش</button>
-                  <button disabled={blocked} onClick={() => setEditor({ kind: 'password', faculty: f })}>تغییر رمز</button>
+                  <button disabled={blocked} onClick={() => setEditor({ kind: 'access', faculty: f })}>دسترسی</button>
                 </div>
               </li>)}
             </ul>
@@ -103,8 +104,10 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
         </>}
       </main>
     </div>
-    {editor && editor.kind !== 'queue' && <FacultyForm editor={editor} initialPosition={suggestedPosition}
+    {editor && editor.kind !== 'queue' && editor.kind !== 'access' && <FacultyForm editor={editor} initialPosition={suggestedPosition}
       command={command} online={online} close={() => setEditor(undefined)} />}
+    {editor?.kind === 'access' && selected && <FacultyAccess faculty={selected} online={online} expired={expired}
+      close={() => setEditor(undefined)} rotate={() => setEditor({ kind: 'password', faculty: selected })} />}
     {editor?.kind === 'queue' && selected && !confirmation && <Dialog title="کنترل نوبت دانشکده" close={() => setEditor(undefined)}>
       <p><bdi>{selected.name}</bdi></p>
       <Counter faculty={selected} />
@@ -163,7 +166,7 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
   }
 
   return <Dialog title={title} close={close}>
-    {faculty && editingPassword && <p><bdi>{faculty.name}</bdi> · نشست‌های منشی پایان می‌یابند</p>}
+    {faculty && editingPassword && <p><bdi>{faculty.name}</bdi> · نشست‌های منشی پایان می‌یابند و پیوند ورود باطل می‌شود</p>}
     <form className="editor-form" onSubmit={submit}>
       {!editingPassword && <>
         <label>نام دانشکده<input name="name" required maxLength={80} defaultValue={faculty?.name} /></label>

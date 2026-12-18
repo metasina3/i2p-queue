@@ -16,6 +16,12 @@ export interface Faculty extends PublicFaculty {
   can_undo: boolean
 }
 
+export interface AdminFaculty extends Faculty {
+  sessions: { id: string, client: string, created_at: number, last_seen: number, online: boolean }[]
+  password_available: boolean
+  invite_expires_at: number
+}
+
 export interface QueueEvent {
   id: number
   name: string
@@ -42,6 +48,7 @@ const errorText: Record<string, string> = {
   too_many_attempts: 'تعداد تلاش‌ها زیاد است. پنج دقیقه دیگر دوباره امتحان کنید',
   invalid_input: 'اطلاعات واردشده را بررسی کنید',
   operation_reused: 'این درخواست پیش‌تر با اطلاعات دیگری ثبت شده است',
+  password_unavailable: 'رمز قدیمی قابل بازیابی نیست. از مدیر بخواهید رمز تازه‌ای تعیین کند',
   not_found: 'رکورد پیدا نشد',
 }
 
@@ -54,6 +61,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await fetch(url('api/' + path), {
     method,
+    cache: 'no-store',
     headers: body && { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(10000),

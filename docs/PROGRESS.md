@@ -81,3 +81,10 @@
 - The image now includes the approved WebP files and the TV serves all three through the configured base path. Removed the earlier optional PNG mount and download instructions.
 - TypeScript and production asset build passed. Extended the Chromium matrix to assert logo loading, title geometry and forced light color scheme. Browser evidence, secure access, sessions, exports, installation and deployment verification are pending.
 - The first Chromium run against the non-root image exposed unreadable logo files from a restrictive checkout umask. The Docker copy now makes the public artwork readable to the runtime user. The nine-digit and 80-character stress case passed on the first run.
+
+## Faculty access, synchronized sessions and installation
+
+- Added SQLite schema v2 with AES-256-GCM (random per-record nonce and faculty identity binding), an independent persistent key, hash-only migration, protected 24-hour invite digests and credential-free access auditing. Password rotation and deactivation invalidate invites and faculty sessions in the same transaction. Invite revocation and individual/bulk session revocation remain separate operations.
+- Added the Persian staff/admin reveal flow, locally rendered printable/downloadable QR, fragment exchange, active session listings with distinct WebSocket presence and confirmations for remote logout. Session invalidation is checked in the same transaction as queue writes and by the scoped WebSocket on updates and reconnect.
+- Added a staff-only runtime manifest, two local icons, a service worker with no fetch handler and a dismissible native or manual home-screen prompt. Dismissal is the only private-interface setting stored by the app.
+- Go tests passed migration, faculty isolation, no-store secret responses, invite expiry/regeneration/revocation, concurrent session revocation and queue mutation, and restart rejection of revoked sessions. TypeScript production build passed. Full browser, export and deployment verification are pending.

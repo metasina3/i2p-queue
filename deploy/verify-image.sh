@@ -26,6 +26,7 @@ HOST_PORT=$hostport
 ADMIN_USERNAME=qa-admin
 ADMIN_PASSWORD=synthetic-only-admin
 STAFF_LOOKUP_KEY=$(openssl rand -base64 32)
+FACULTY_PASSWORD_ENCRYPTION_KEY=$(openssl rand -base64 32)
 ENV
   compose up --wait --wait-timeout 60 --pull never
   if [[ "$base" != / ]]; then

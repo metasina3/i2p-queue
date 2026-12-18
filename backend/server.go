@@ -24,20 +24,24 @@ const cookieName = "i2p_queue_session"
 
 type server struct {
 	config
-	store       *store
-	api         *http.ServeMux
-	assets      http.Handler
-	page        []byte
-	hub         hub
-	limiter     loginLimiter
-	socketSlots chan struct{}
+	store            *store
+	api              *http.ServeMux
+	assets           http.Handler
+	page, staffPage  []byte
+	hub              hub
+	limiter          loginLimiter
+	inviteLimiter    loginLimiter
+	sensitiveLimiter loginLimiter
+	presence         presence
+	socketSlots      chan struct{}
 }
 
 func newServer(c config, s *store) (*server, error) {
 	a := &server{
 		config: c, store: s, api: http.NewServeMux(), socketSlots: make(chan struct{}, 128),
-		assets: http.FileServer(http.Dir(filepath.Join(c.webDir, "assets"))),
-		hub:    hub{listeners: make(map[chan struct{}]struct{})},
+		presence: presence{count: make(map[string]int)},
+		assets:   http.FileServer(http.Dir(filepath.Join(c.webDir, "assets"))),
+		hub:      hub{listeners: make(map[chan struct{}]struct{})},
 	}
 	index, err := os.ReadFile(filepath.Join(c.webDir, "index.html"))
 	if err != nil {
@@ -47,12 +51,19 @@ func newServer(c config, s *store) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	var page bytes.Buffer
-	err = t.Execute(&page, map[string]string{"Root": c.prefix + "/"})
-	if err != nil {
-		return nil, err
+	for _, target := range []struct {
+		page  *[]byte
+		staff bool
+	}{{&a.page, false}, {&a.staffPage, true}} {
+		var page bytes.Buffer
+		if err := t.Execute(&page, struct {
+			Root  string
+			Staff bool
+		}{c.prefix + "/", target.staff}); err != nil {
+			return nil, err
+		}
+		*target.page = page.Bytes()
 	}
-	a.page = page.Bytes()
 	a.api.HandleFunc("POST /api/auth/staff/login", a.login("staff"))
 	a.api.HandleFunc("POST /api/auth/admin/login", a.login("admin"))
 	a.api.HandleFunc("POST /api/auth/logout", a.logout)
@@ -68,6 +79,13 @@ func newServer(c config, s *store) (*server, error) {
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/password", a.mutate("admin", "password"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/actions", a.mutate("admin", "action"))
 	a.api.HandleFunc("GET /api/admin/events", a.events)
+	a.api.HandleFunc("POST /api/auth/staff/invite", a.redeemInvite)
+	a.api.HandleFunc("POST /api/staff/password/reveal", a.reveal("staff"))
+	a.api.HandleFunc("POST /api/admin/faculties/{id}/password/reveal", a.reveal("admin"))
+	a.api.HandleFunc("POST /api/admin/faculties/{id}/invite", a.manageInvite)
+	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/invite", a.manageInvite)
+	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/sessions", a.revokeSessions)
+	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/sessions/{session}", a.revokeSessions)
 	a.api.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, errMissing) })
 	return a, nil
 }
@@ -130,10 +148,29 @@ func (a *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			http.NotFound(w, r)
 		}
+	case path == "/staff.webmanifest" && (r.Method == "GET" || r.Method == "HEAD"):
+		a.manifest(w)
+	case path == "/staff-worker.js" && (r.Method == "GET" || r.Method == "HEAD"):
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		if r.Method == "GET" {
+			_, _ = io.WriteString(w, staffWorker)
+		}
+	case (path == "/pwa/icon-192.png" || path == "/pwa/icon-512.png") && (r.Method == "GET" || r.Method == "HEAD"):
+		icon, err := appIcons.ReadFile(strings.TrimPrefix(path, "/"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(icon))
 	case (path == "/" || path == "/staff" || path == "/admin") && (r.Method == "GET" || r.Method == "HEAD"):
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' "+wsOrigin(a.origin)+"; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' "+wsOrigin(a.origin)+"; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.page))
+		page := a.page
+		if path == "/staff" {
+			page = a.staffPage
+		}
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(page))
 	default:
 		http.NotFound(w, r)
 	}
@@ -174,13 +211,13 @@ func writeError(w http.ResponseWriter, err error) {
 	switch err {
 	case errAuth:
 		status, code = http.StatusUnauthorized, err.Error()
-	case errForbidden:
+	case errForbidden, errRecentlyAuthenticated:
 		status, code = http.StatusForbidden, err.Error()
 	case errInvalid:
 		status, code = http.StatusBadRequest, err.Error()
 	case errMissing:
 		status, code = http.StatusNotFound, err.Error()
-	case errConflict, errOperation, errDuplicate, errAction:
+	case errConflict, errOperation, errDuplicate, errAction, errUnavailable:
 		status, code = http.StatusConflict, err.Error()
 	default:
 		// Avoid printing request data, SQL arguments or credentials.
@@ -229,27 +266,27 @@ func (a *server) login(role string) http.HandlerFunc {
 			return
 		}
 		key := role + "|" + a.clientIP(r)
-		if !a.limiter.allow(key, time.Now()) {
-			w.Header().Set("Retry-After", "300")
-			writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "too_many_attempts"})
+		if !allowAccess(w, &a.limiter, key) {
 			return
 		}
-		token, err := a.store.login(r.Context(), role, request.Username, request.Password)
+		token, err := a.store.login(r.Context(), role, request.Username, request.Password, a.sessionClient(r))
 		if err != nil {
 			writeError(w, err)
 			return
 		}
 		a.limiter.clear(key)
-		if old := a.token(r); len(old) == 64 {
-			if _, err := a.store.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token=?", tokenHash(old)); err != nil {
-				writeError(w, err)
-				return
-			}
-			a.hub.notify()
-		}
-		a.sessionCookie(w, token, int(sessionTTL.Seconds()))
-		w.WriteHeader(http.StatusNoContent)
+		a.finishLogin(w, token)
 	}
+}
+
+func (a *server) sessionClient(r *http.Request) sessionClient {
+	return sessionClient{label: clientLabel(r.UserAgent()), replaceToken: a.token(r)}
+}
+
+func (a *server) finishLogin(w http.ResponseWriter, token string) {
+	a.hub.notify()
+	a.sessionCookie(w, token, int(sessionTTL.Seconds()))
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *server) logout(w http.ResponseWriter, r *http.Request) {
@@ -287,7 +324,7 @@ func (a *server) state(ctx context.Context, token, role string) (any, error) {
 	if role == "staff" {
 		return faculties(ctx, tx, "WHERE id=?", p.FacultyID)
 	}
-	return faculties(ctx, tx, "")
+	return a.adminRoster(ctx, tx)
 }
 
 func (a *server) getState(role string) http.HandlerFunc {

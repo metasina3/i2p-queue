@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -18,13 +19,13 @@ func setupStore(t *testing.T) (*store, config, string) {
 	ctx := context.Background()
 	t.Setenv("ADMIN_USERNAME", "qa-admin")
 	t.Setenv("ADMIN_PASSWORD", testPassword)
-	c := config{dbPath: filepath.Join(t.TempDir(), "queue.db"), staffKey: bytes.Repeat([]byte{9}, 32)}
+	c := config{dbPath: filepath.Join(t.TempDir(), "queue.db"), staffKey: bytes.Repeat([]byte{9}, 32), encryptionKey: bytes.Repeat([]byte{7}, 32)}
 	s, err := openStore(ctx, c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.db.Close() })
-	token, err := s.login(ctx, "admin", "qa-admin", testPassword)
+	token, err := s.login(ctx, "admin", "qa-admin", testPassword, sessionClient{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestQueueConcurrencyReplayUndoAndRestore(t *testing.T) {
 	s, c, admin := setupStore(t)
 	ctx := context.Background()
 	f := createFaculty(t, s, admin, 1, staffPassword)
-	staff, err := s.login(ctx, "staff", "", staffPassword)
+	staff, err := s.login(ctx, "staff", "", staffPassword, sessionClient{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +115,7 @@ func TestQueueConcurrencyReplayUndoAndRestore(t *testing.T) {
 	if err != nil || len(faculties) != 1 || faculties[0] != at {
 		t.Fatalf("restored: %v %v", faculties, err)
 	}
-	if _, err := restored.login(ctx, "admin", "qa-admin", testPassword); err != nil {
+	if _, err := restored.login(ctx, "admin", "qa-admin", testPassword, sessionClient{}); err != nil {
 		t.Fatal("restart overwrote persistent admin credential", err)
 	}
 	if _, err := authenticate(ctx, restored.db, admin, "admin"); err != nil {
@@ -133,7 +134,7 @@ func TestFacultyScopeAndRevocation(t *testing.T) {
 	ctx := context.Background()
 	first := createFaculty(t, s, admin, 1, staffPassword)
 	second := createFaculty(t, s, admin, 2, "sample-staff-only-02")
-	token, err := s.login(ctx, "staff", "", staffPassword)
+	token, err := s.login(ctx, "staff", "", staffPassword, sessionClient{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestFacultyScopeAndRevocation(t *testing.T) {
 	if _, err := authenticate(ctx, s.db, token, "staff"); err != errAuth {
 		t.Fatal("disabled faculty kept session", err)
 	}
-	if _, err := s.login(ctx, "staff", "", staffPassword); err != errAuth {
+	if _, err := s.login(ctx, "staff", "", staffPassword, sessionClient{}); err != errAuth {
 		t.Fatal("disabled faculty could log in", err)
 	}
 	_, _, err = s.mutate(ctx, admin, "admin", "password", second.ID, mutation{OperationID: op(6), Revision: second.Revision, Password: staffPassword})
@@ -163,6 +164,7 @@ func TestFacultyScopeAndRevocation(t *testing.T) {
 
 func TestRuntimeConfig(t *testing.T) {
 	t.Setenv("PUBLIC_ORIGIN", "https://queue.example.test:8443")
+	t.Setenv("FACULTY_PASSWORD_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
 	t.Setenv("STAFF_LOOKUP_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	for _, tc := range []struct {
 		input, prefix string
@@ -182,7 +184,7 @@ func TestRuntimeConfig(t *testing.T) {
 
 func TestFailedBootstrapLeavesDatabaseRecoverable(t *testing.T) {
 	ctx := context.Background()
-	c := config{dbPath: filepath.Join(t.TempDir(), "queue.db"), staffKey: bytes.Repeat([]byte{8}, 32)}
+	c := config{dbPath: filepath.Join(t.TempDir(), "queue.db"), staffKey: bytes.Repeat([]byte{8}, 32), encryptionKey: bytes.Repeat([]byte{7}, 32)}
 	t.Setenv("ADMIN_USERNAME", "")
 	t.Setenv("ADMIN_PASSWORD", "")
 	if db, err := openStore(ctx, c); err == nil {

@@ -121,6 +121,17 @@ func (a *server) websocket(w http.ResponseWriter, r *http.Request) {
 			Faculties any    `json:"faculties"`
 		}{"snapshot", state}) == nil
 	}
+	var staffID string
+	if role == "staff" {
+		if p, err := authenticate(r.Context(), a.store.db, token, role); err == nil {
+			staffID = p.SessionID
+			a.changePresence(staffID, 1)
+			defer a.changePresence(staffID, -1)
+			if err := a.touchSession(r.Context(), staffID); err != nil {
+				return
+			}
+		}
+	}
 	if !snapshot() {
 		return
 	}
@@ -135,10 +146,21 @@ func (a *server) websocket(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-ticker.C:
+			if staffID != "" {
+				if err := a.touchSession(r.Context(), staffID); err != nil {
+					return
+				}
+			}
 			deadline := time.Now().Add(3 * time.Second)
 			if err := conn.WriteControl(websocket.PingMessage, nil, deadline); err != nil || !snapshot() {
 				return
 			}
 		}
 	}
+}
+
+func (a *server) touchSession(ctx context.Context, id string) error {
+	now := time.Now().Unix()
+	_, err := a.store.db.ExecContext(ctx, "UPDATE sessions SET last_seen=? WHERE display_id=? AND expires_at>? AND last_seen<?", now, id, now, now-9)
+	return err
 }

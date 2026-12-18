@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -16,7 +17,7 @@ import (
 type config struct {
 	origin, prefix, port, dbPath, webDir, brandingDir string
 	secure                                            bool
-	staffKey                                          []byte
+	staffKey, encryptionKey                           []byte
 	proxies                                           []netip.Prefix
 }
 
@@ -103,6 +104,10 @@ func runtimeConfig() (config, error) {
 	c.staffKey, err = base64.StdEncoding.Strict().DecodeString(os.Getenv("STAFF_LOOKUP_KEY"))
 	if err != nil || len(c.staffKey) != 32 {
 		return c, errors.New("STAFF_LOOKUP_KEY must encode 32 random bytes in standard base64")
+	}
+	c.encryptionKey, err = base64.StdEncoding.Strict().DecodeString(os.Getenv("FACULTY_PASSWORD_ENCRYPTION_KEY"))
+	if err != nil || len(c.encryptionKey) != 32 || bytes.Equal(c.staffKey, c.encryptionKey) {
+		return c, errors.New("FACULTY_PASSWORD_ENCRYPTION_KEY must encode 32 random bytes distinct from STAFF_LOOKUP_KEY")
 	}
 	return c, nil
 }

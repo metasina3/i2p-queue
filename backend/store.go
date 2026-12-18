@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -27,6 +29,9 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed schema-v2.sql
+var schemaV2 string
+
 const (
 	sessionTTL = 12 * time.Hour
 	maxNumber  = 999999999
@@ -47,12 +52,24 @@ var (
 )
 
 type store struct {
-	db  *sql.DB
-	key []byte
-	kdf chan struct{}
+	db              *sql.DB
+	key             []byte
+	kdf             chan struct{}
+	secrets         cipher.AEAD
+	encryptionCheck []byte
 }
 
 func openStore(ctx context.Context, c config) (*store, error) {
+	block, err := aes.NewCipher(c.encryptionKey)
+	if err != nil {
+		return nil, errors.New("invalid faculty password encryption key")
+	}
+	secrets, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, err
+	}
+	keyCheck := hmac.New(sha256.New, c.encryptionKey)
+	keyCheck.Write([]byte("i2p-queue faculty password encryption key check v1"))
 	absolute, err := filepath.Abs(c.dbPath)
 	if err != nil {
 		return nil, err
@@ -66,7 +83,7 @@ func openStore(ctx context.Context, c config) (*store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &store{db: db, key: c.staffKey, kdf: make(chan struct{}, 4)}
+	s := &store{db: db, key: c.staffKey, kdf: make(chan struct{}, 4), secrets: secrets, encryptionCheck: keyCheck.Sum(nil)}
 	if err := s.initialize(ctx); err != nil {
 		db.Close()
 		return nil, err
@@ -93,7 +110,7 @@ func (s *store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
 			return err
 		}
-	case 1:
+	case 1, 2:
 		var old []byte
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
 			return err
@@ -103,6 +120,22 @@ func (s *store) initialize(ctx context.Context) error {
 		}
 	default:
 		return errors.New("database schema is newer than this executable")
+	}
+	if version < 2 {
+		if _, err := tx.ExecContext(ctx, schemaV2); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('encryption_key', ?)", s.encryptionCheck); err != nil {
+			return err
+		}
+	} else {
+		var old []byte
+		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='encryption_key'").Scan(&old); err != nil {
+			return err
+		}
+		if !hmac.Equal(old, s.encryptionCheck) {
+			return errors.New("FACULTY_PASSWORD_ENCRYPTION_KEY does not match this database")
+		}
 	}
 	var admins int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM admin_credentials").Scan(&admins); err != nil {
@@ -161,6 +194,7 @@ type querier interface {
 type principal struct {
 	Role      string `json:"role"`
 	FacultyID int64  `json:"faculty_id,omitempty"`
+	SessionID string `json:"-"`
 }
 
 func tokenHash(token string) []byte {
@@ -168,7 +202,7 @@ func tokenHash(token string) []byte {
 	return digest[:]
 }
 
-func (s *store) login(ctx context.Context, role, username, password string) (string, error) {
+func (s *store) login(ctx context.Context, role, username, password string, client sessionClient) (string, error) {
 	var hash []byte
 	var id, version int64
 	var row *sql.Row
@@ -196,32 +230,29 @@ func (s *store) login(ctx context.Context, role, username, password string) (str
 	if subtle.ConstantTimeCompare(digest, hash[saltSize:]) != 1 || !found {
 		return "", errAuth
 	}
-	var raw [32]byte
-	rand.Read(raw[:])
-	token := fmt.Sprintf("%x", raw[:])
 	now := time.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now.Unix()); err != nil {
-		return "", err
-	}
-	var result sql.Result
+	var eligible bool
 	if role == "staff" {
-		result, err = tx.ExecContext(ctx, `INSERT INTO sessions
-			SELECT ?, 'staff', f.id, c.version, ? FROM faculties f JOIN faculty_credentials c ON c.faculty_id=f.id
-			WHERE f.id=? AND f.active=1 AND c.version=?`, tokenHash(token), now.Add(sessionTTL).Unix(), id, version)
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM faculties f JOIN faculty_credentials c ON c.faculty_id=f.id
+			WHERE f.id=? AND f.active=1 AND c.version=?)`, id, version).Scan(&eligible)
 	} else {
-		result, err = tx.ExecContext(ctx, `INSERT INTO sessions SELECT ?, 'admin', NULL, version, ?
-			FROM admin_credentials WHERE id=? AND version=?`, tokenHash(token), now.Add(sessionTTL).Unix(), id, version)
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM admin_credentials WHERE id=? AND version=?)", id, version).Scan(&eligible)
+		id = 0
 	}
 	if err != nil {
 		return "", err
 	}
-	if n, err := result.RowsAffected(); err != nil || n != 1 {
+	if !eligible {
 		return "", errAuth
+	}
+	token, err := startSession(ctx, tx, role, id, version, client, now)
+	if err != nil {
+		return "", err
 	}
 	return token, tx.Commit()
 }
@@ -231,13 +262,13 @@ func authenticate(ctx context.Context, db querier, token, role string) (principa
 	if len(token) != 64 {
 		return p, errAuth
 	}
-	err := db.QueryRowContext(ctx, `SELECT s.role, coalesce(s.faculty_id,0) FROM sessions s
+	err := db.QueryRowContext(ctx, `SELECT s.role, coalesce(s.faculty_id,0),s.display_id FROM sessions s
 		LEFT JOIN faculties f ON s.faculty_id=f.id
 		LEFT JOIN faculty_credentials c ON c.faculty_id=f.id
 		LEFT JOIN admin_credentials a ON a.id=1
 		WHERE s.token=? AND s.expires_at>? AND
 		((s.role='admin' AND s.credential_version=a.version) OR
-		 (s.role='staff' AND f.active=1 AND s.credential_version=c.version))`, tokenHash(token), time.Now().Unix()).Scan(&p.Role, &p.FacultyID)
+		 (s.role='staff' AND f.active=1 AND s.credential_version=c.version))`, tokenHash(token), time.Now().Unix()).Scan(&p.Role, &p.FacultyID, &p.SessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, errAuth
 	}
@@ -362,7 +393,8 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 		return f, false, err
 	}
 	defer tx.Rollback()
-	if _, err := authenticate(ctx, tx, token, role); err != nil {
+	p, err = authenticate(ctx, tx, token, role)
+	if err != nil {
 		return f, false, err
 	}
 	var oldFingerprint []byte
@@ -411,14 +443,20 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 			}
 		} else {
 			_, err = tx.ExecContext(ctx, "UPDATE faculties SET name=?,position=?,active=?,updated_at=?,revision=revision+1 WHERE id=?", name, m.Position, active, now, id)
-			if err == nil && !active {
-				_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE faculty_id=?", id)
+			if err == nil && f.Active && !active {
+				err = invalidateFacultyAccess(ctx, tx, id)
+				if err == nil {
+					err = auditAccess(ctx, tx, p, "faculty_deactivate", id, "")
+				}
 			}
 		}
 	case "password":
 		err = s.setStaffCredential(ctx, tx, id, m.Password, verifier)
 		if err == nil {
 			_, err = tx.ExecContext(ctx, "UPDATE faculties SET updated_at=?,revision=revision+1 WHERE id=?", now, id)
+			if err == nil {
+				err = auditAccess(ctx, tx, p, "password_rotate", id, "")
+			}
 		}
 	case "action":
 		err = applyQueueAction(ctx, tx, f, actor, role, m, now)
@@ -454,12 +492,12 @@ func (s *store) setStaffCredential(ctx context.Context, tx *sql.Tx, id int64, pa
 	if exists {
 		return errDuplicate
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO faculty_credentials(faculty_id,lookup,verifier) VALUES(?,?,?)
-		ON CONFLICT(faculty_id) DO UPDATE SET lookup=excluded.lookup,verifier=excluded.verifier,version=version+1`, id, lookup, hash); err != nil {
+	sealed := s.secrets.Seal(nil, nil, []byte(password), facultyPasswordAAD(id))
+	if _, err := tx.ExecContext(ctx, `INSERT INTO faculty_credentials(faculty_id,lookup,verifier,sealed_password) VALUES(?,?,?,?)
+		ON CONFLICT(faculty_id) DO UPDATE SET lookup=excluded.lookup,verifier=excluded.verifier,version=version+1,sealed_password=excluded.sealed_password`, id, lookup, hash, sealed); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE faculty_id=?", id)
-	return err
+	return invalidateFacultyAccess(ctx, tx, id)
 }
 
 func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor, role string, m mutation, now int64) error {

@@ -6,7 +6,9 @@ import { ArrowLeft } from 'lucide-react'
 import { api, ApiError, errorMessage, url, type Action, type Faculty, type Role } from './api'
 import { ConfirmQueue, Connection, Counter, Feedback, Header, QueueControls } from './common'
 import { useCommand, useLive } from './live'
+import { PasswordReveal } from './access'
 import { Admin } from './admin'
+import { prepareStaffInstall, StaffInstall } from './install'
 import { TV } from './tv'
 
 function Login({ role, signedIn, note }: { role: Role, signedIn: () => void, note: string }) {
@@ -56,6 +58,7 @@ function Staff({ expired, logout }: { expired: () => void, logout: () => void })
   const { faculties, link } = useLive<Faculty>('staff', expired)
   const online = link === 'live'
   const command = useCommand('staff', online, expired)
+  const [showAccess, setShowAccess] = useState(false)
   const [confirmation, setConfirmation] = useState<Faculty>()
   const f = faculties[0]
   const send = (faculty: Faculty, action: Action, confirm = false) => command.run({
@@ -74,6 +77,11 @@ function Staff({ expired, logout }: { expired: () => void, logout: () => void })
           <Feedback command={command} online={online} />
         </section>
       </div>}
+      {f && <section className="staff-tools" aria-label="دسترسی دانشکده">
+        <button className="quiet" onClick={() => setShowAccess(value => !value)} aria-expanded={showAccess}>رمز و دسترسی</button>
+        {showAccess && <PasswordReveal endpoint="staff/password/reveal" disabled={!online} expired={expired} />}
+      </section>}
+      {f && <StaffInstall />}
       {confirmation && <ConfirmQueue faculty={confirmation} action="next" close={() => setConfirmation(undefined)} confirm={() => {
         send(confirmation, 'next', true)
         setConfirmation(undefined)
@@ -82,7 +90,7 @@ function Staff({ expired, logout }: { expired: () => void, logout: () => void })
   </>
 }
 
-function Protected({ role }: { role: Role }) {
+function Protected({ role, inviteLogin }: { role: Role, inviteLogin: Promise<unknown> | undefined }) {
   const [phase, setPhase] = useState<'loading' | 'failure' | 'login' | 'panel'>('loading')
   const [note, setNote] = useState('')
   const [logoutError, setLogoutError] = useState('')
@@ -96,7 +104,13 @@ function Protected({ role }: { role: Role }) {
       setPhase(err instanceof ApiError && err.status === 401 ? 'login' : 'failure')
     }
   }
-  useEffect(() => { void check() }, [])
+  useEffect(() => {
+    if (!inviteLogin) { void check(); return }
+    void inviteLogin.then(() => setPhase('panel'), err => {
+      setNote(err instanceof ApiError && err.status === 401 ? 'پیوند ورود معتبر نیست. با رمز دانشکده وارد شوید' : errorMessage(err))
+      setPhase('login')
+    })
+  }, [inviteLogin])
 
   function expired() {
     setNote('نشست پایان یافته است. دوباره وارد شوید')
@@ -128,4 +142,17 @@ function Protected({ role }: { role: Role }) {
 
 const path = window.location.pathname
 const role = path === url('staff') ? 'staff' : path === url('admin') ? 'admin' : null
-createRoot(document.getElementById('root')!).render(role ? <Protected role={role} /> : <TV />)
+function exchangeFragment() {
+  if (role !== 'staff') return
+  const fragment = new URLSearchParams(location.hash.slice(1))
+  if (!fragment.has('invite')) return
+  history.replaceState(null, '', path)
+  const invite = fragment.get('invite')
+  if (invite) return api('auth/staff/invite', 'POST', { invite })
+}
+const inviteLogin = exchangeFragment()
+if (role === 'staff') prepareStaffInstall()
+// The login effect will present any error. Attach a handler immediately in case
+// a fast rejection arrives before React mounts.
+void inviteLogin?.catch(() => undefined)
+createRoot(document.getElementById('root')!).render(role ? <Protected role={role} inviteLogin={inviteLogin} /> : <TV />)

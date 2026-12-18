@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <base href="{{.Root}}">
+    {{if .Staff}}
+    <link rel="manifest" href="staff.webmanifest">
+    <link rel="apple-touch-icon" href="pwa/icon-192.png">
+    <meta name="theme-color" content="#f5f6f7">
+    {{end}}
     <title>نوبت ارائه | جشنواره ایده تا محصول</title>
   </head>
   <body>

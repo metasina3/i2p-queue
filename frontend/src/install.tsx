@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react'
+import { Smartphone } from 'lucide-react'
+import { url } from './api'
+
+interface NativeInstall extends Event {
+  prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+const standalone = matchMedia('(display-mode: standalone)')
+const wasInstalled = () => standalone.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+const dismissKey = 'i2p-install-dismissed:' + url()
+let nativeInstall: NativeInstall | undefined
+let installed = wasInstalled()
+
+export function prepareStaffInstall() {
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault()
+    nativeInstall = event as NativeInstall
+    window.dispatchEvent(new Event('i2p-install-change'))
+  })
+  window.addEventListener('appinstalled', () => {
+    installed = true
+    nativeInstall = undefined
+    window.dispatchEvent(new Event('i2p-install-change'))
+  })
+  if (isSecureContext && 'serviceWorker' in navigator) {
+    void navigator.serviceWorker.register(url('staff-worker.js'), { scope: url('staff'), updateViaCache: 'none' }).catch(() => undefined)
+  }
+}
+
+function dismissed() {
+  try { return localStorage.getItem(dismissKey) === '1' } catch { return false }
+}
+
+export function StaffInstall() {
+  const [open, setOpen] = useState(!dismissed())
+  const [isInstalled, setInstalled] = useState(installed)
+  const [native, setNative] = useState(nativeInstall)
+  const [feedback, setFeedback] = useState('')
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+
+  useEffect(() => {
+    function update() {
+      setInstalled(installed || wasInstalled())
+      setNative(nativeInstall)
+    }
+    update()
+    standalone.addEventListener('change', update)
+    window.addEventListener('i2p-install-change', update)
+    return () => {
+      standalone.removeEventListener('change', update)
+      window.removeEventListener('i2p-install-change', update)
+    }
+  }, [])
+
+  function dismiss() {
+    try { localStorage.setItem(dismissKey, '1') } catch { /* The prompt also works with storage disabled. */ }
+    setOpen(false)
+  }
+
+  async function prompt() {
+    if (!native) return
+    nativeInstall = undefined
+    setNative(undefined)
+    try {
+      const choice = await native.prompt()
+      if (choice.outcome === 'accepted') setInstalled(true)
+    } catch { setFeedback('از منوی مرورگر برای نصب استفاده کنید') }
+  }
+
+  if (isInstalled) return null
+  if (!open) return <button className="quiet" onClick={() => setOpen(true)}><Smartphone aria-hidden="true" />راهنمای نصب</button>
+  return <section className="install-tip" aria-label="افزودن به صفحه اصلی">
+    <h2><Smartphone aria-hidden="true" />افزودن به صفحه اصلی</h2>
+    <p>{native ? 'پنل منشی را مستقیم از صفحه اصلی باز کنید' : ios
+      ? 'در Safari دکمه اشتراک‌گذاری را بزنید و «افزودن به صفحه اصلی» را انتخاب کنید'
+      : 'در Chrome اندروید منوی مرورگر را باز کنید و «نصب برنامه» یا «افزودن به صفحه اصلی» را بزنید'}</p>
+    {feedback && <small role="status">{feedback}</small>}
+    <div className="buttons">
+      {native && <button className="primary" onClick={() => void prompt()}>نصب برنامه</button>}
+      <button className="quiet" onClick={dismiss}>بستن راهنما</button>
+    </div>
+  </section>
+}

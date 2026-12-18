@@ -218,3 +218,37 @@ dialog .queue-controls { margin-block: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.staff-tools { display: grid; justify-items: start; gap: 8px; margin-block-start: 16px; }
+.access-faculty { font-size: 1.125rem; }
+.access-section { padding-block: 16px; border-block-start: 1px solid var(--rule); }
+.access-section h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.access-section p { margin-block: 4px 12px; }
+.access-section .buttons { margin-block-start: 8px; }
+.session-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0 0 12px; }
+.session-list li { display: flex; justify-content: space-between; align-items: start; gap: 8px; padding: 12px; background: var(--raised); border-radius: var(--radius); }
+.session-list li > div { min-inline-size: 0; }
+.session-list small { display: block; }
+.session-id { font-size: .8125rem; color: var(--muted); font-weight: 400; }
+.session-connection { margin-inline-start: 8px; font-size: .8125rem; color: var(--muted); }
+.session-connection.connected { color: var(--presenting); }
+.session-list button { flex: none; padding-inline: 8px; }
+.secret-value { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--raised); }
+.password-reveal { margin-block-start: 8px; }
+.invite-print { display: grid; justify-items: center; margin-block-start: 8px; }
+.invite-print canvas { inline-size: min(100%, 208px); block-size: auto; }
+.access-confirm { padding: 12px; margin-block-end: 8px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.print-only { display: none; }
+@media print {
+  body:has(.invite-print) #root * { visibility: hidden; }
+  body:has(.invite-print) #root dialog { position: absolute; inset: 0; margin: 0; border: 0; overflow: visible; }
+  body:has(.invite-print) #root .invite-print { position: fixed; inset: 24mm 0 auto; margin: 0; }
+  body:has(.invite-print) #root .invite-print * { visibility: visible; }
+  .invite-print .print-only { display: block; }
+  dialog::backdrop { background: transparent; }
+}
+
+.install-tip { max-inline-size: 496px; margin-block-start: 16px; padding: 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; }
+.install-tip h2 { display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.install-tip p { margin-block: 4px 8px; color: var(--secondary); }
+.install-tip .quiet { padding-inline: 8px; }

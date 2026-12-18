@@ -5,7 +5,7 @@ backend/*
 !backend/*.go
 !backend/go.mod
 !backend/go.sum
-!backend/schema.sql
+!backend/schema*.sql
 !frontend/
 frontend/*
 !frontend/package.json
@@ -18,3 +18,5 @@ frontend/*
 !assets/
 !assets/branding/
 !assets/branding/*.webp
+!backend/pwa/
+!backend/pwa/*.png
