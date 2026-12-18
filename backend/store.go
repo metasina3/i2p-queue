@@ -1,0 +1,503 @@
+package main
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/crypto/argon2"
+	_ "modernc.org/sqlite"
+)
+
+//go:embed schema.sql
+var schema string
+
+const (
+	sessionTTL = 12 * time.Hour
+	maxNumber  = 999999999
+	saltSize   = 16
+)
+
+var (
+	errAuth       = errors.New("unauthorized")
+	errForbidden  = errors.New("forbidden")
+	errInvalid    = errors.New("invalid_input")
+	errConflict   = errors.New("stale_revision")
+	errOperation  = errors.New("operation_reused")
+	errAction     = errors.New("action_unavailable")
+	errDuplicate  = errors.New("credential_in_use")
+	errMissing    = errors.New("not_found")
+	usernameForm  = regexp.MustCompile(`^[a-zA-Z0-9_.-]{3,48}$`)
+	operationForm = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
+)
+
+type store struct {
+	db  *sql.DB
+	key []byte
+	kdf chan struct{}
+}
+
+func openStore(ctx context.Context, c config) (*store, error) {
+	absolute, err := filepath.Abs(c.dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
+		return nil, err
+	}
+	dsn := url.URL{Scheme: "file", Path: absolute, RawQuery: "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	s := &store{db: db, key: c.staffKey, kdf: make(chan struct{}, 4)}
+	if err := s.initialize(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *store) initialize(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	keyCheck := s.mac("configuration", []byte("staff lookup"))
+	switch version {
+	case 0:
+		if _, err := tx.ExecContext(ctx, schema); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
+			return err
+		}
+	case 1:
+		var old []byte
+		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
+			return err
+		}
+		if !hmac.Equal(old, keyCheck) {
+			return errors.New("STAFF_LOOKUP_KEY does not match this database")
+		}
+	default:
+		return errors.New("database schema is newer than this executable")
+	}
+	var admins int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM admin_credentials").Scan(&admins); err != nil {
+		return err
+	}
+	if admins == 0 {
+		user, password := os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD")
+		if !usernameForm.MatchString(user) || !validPassword(password) {
+			return errors.New("fresh database requires a valid ADMIN_USERNAME and strong ADMIN_PASSWORD (16–128 bytes)")
+		}
+		hash, err := s.hash(ctx, password)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO admin_credentials(id, username, verifier) VALUES(1,?,?)", user, hash); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func validPassword(password string) bool {
+	return len(password) >= 16 && len(password) <= 128 && strings.TrimSpace(password) == password &&
+		utf8.ValidString(password) && !strings.ContainsFunc(password, unicode.IsControl)
+}
+
+func (s *store) mac(purpose string, data []byte) []byte {
+	mac := hmac.New(sha256.New, s.key)
+	mac.Write([]byte(purpose + "\x00"))
+	mac.Write(data)
+	return mac.Sum(nil)
+}
+
+func (s *store) derive(ctx context.Context, password string, salt []byte) ([]byte, error) {
+	select {
+	case s.kdf <- struct{}{}:
+		defer func() { <-s.kdf }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return argon2.IDKey([]byte(password), salt, 2, 32*1024, 1, 32), nil
+}
+
+func (s *store) hash(ctx context.Context, password string) ([]byte, error) {
+	salt := make([]byte, saltSize)
+	rand.Read(salt)
+	hash, err := s.derive(ctx, password, salt)
+	return append(salt, hash...), err
+}
+
+type querier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+type principal struct {
+	Role      string `json:"role"`
+	FacultyID int64  `json:"faculty_id,omitempty"`
+}
+
+func tokenHash(token string) []byte {
+	digest := sha256.Sum256([]byte(token))
+	return digest[:]
+}
+
+func (s *store) login(ctx context.Context, role, username, password string) (string, error) {
+	var hash []byte
+	var id, version int64
+	var row *sql.Row
+	switch role {
+	case "staff":
+		row = s.db.QueryRowContext(ctx, `SELECT c.faculty_id,c.verifier,c.version FROM faculty_credentials c
+			JOIN faculties f ON f.id=c.faculty_id WHERE c.lookup=? AND f.active=1`, s.mac("staff lookup", []byte(password)))
+	case "admin":
+		row = s.db.QueryRowContext(ctx, "SELECT id,verifier,version FROM admin_credentials WHERE username=?", username)
+	default:
+		return "", errAuth
+	}
+	err := row.Scan(&id, &hash, &version)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	found := err == nil
+	if !found {
+		hash = make([]byte, saltSize+32)
+	}
+	digest, err := s.derive(ctx, password, hash[:saltSize])
+	if err != nil {
+		return "", err
+	}
+	if subtle.ConstantTimeCompare(digest, hash[saltSize:]) != 1 || !found {
+		return "", errAuth
+	}
+	var raw [32]byte
+	rand.Read(raw[:])
+	token := fmt.Sprintf("%x", raw[:])
+	now := time.Now()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at<=?", now.Unix()); err != nil {
+		return "", err
+	}
+	var result sql.Result
+	if role == "staff" {
+		result, err = tx.ExecContext(ctx, `INSERT INTO sessions
+			SELECT ?, 'staff', f.id, c.version, ? FROM faculties f JOIN faculty_credentials c ON c.faculty_id=f.id
+			WHERE f.id=? AND f.active=1 AND c.version=?`, tokenHash(token), now.Add(sessionTTL).Unix(), id, version)
+	} else {
+		result, err = tx.ExecContext(ctx, `INSERT INTO sessions SELECT ?, 'admin', NULL, version, ?
+			FROM admin_credentials WHERE id=? AND version=?`, tokenHash(token), now.Add(sessionTTL).Unix(), id, version)
+	}
+	if err != nil {
+		return "", err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return "", errAuth
+	}
+	return token, tx.Commit()
+}
+
+func authenticate(ctx context.Context, db querier, token, role string) (principal, error) {
+	var p principal
+	if len(token) != 64 {
+		return p, errAuth
+	}
+	err := db.QueryRowContext(ctx, `SELECT s.role, coalesce(s.faculty_id,0) FROM sessions s
+		LEFT JOIN faculties f ON s.faculty_id=f.id
+		LEFT JOIN faculty_credentials c ON c.faculty_id=f.id
+		LEFT JOIN admin_credentials a ON a.id=1
+		WHERE s.token=? AND s.expires_at>? AND
+		((s.role='admin' AND s.credential_version=a.version) OR
+		 (s.role='staff' AND f.active=1 AND s.credential_version=c.version))`, tokenHash(token), time.Now().Unix()).Scan(&p.Role, &p.FacultyID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, errAuth
+	}
+	if err == nil && role != "" && p.Role != role {
+		return p, errForbidden
+	}
+	return p, err
+}
+
+func (s *store) rotateAdmin(ctx context.Context, user, password string) error {
+	if !usernameForm.MatchString(user) || !validPassword(password) {
+		return errInvalid
+	}
+	hash, err := s.hash(ctx, password)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE admin_credentials SET username=?, verifier=?, version=version+1", user, hash); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE role='admin'"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type publicFaculty struct {
+	ID       int64  `json:"faculty_id"`
+	Name     string `json:"name"`
+	Position int    `json:"position"`
+	Number   int    `json:"number"`
+	Status   string `json:"status"`
+	Revision int64  `json:"revision"`
+}
+
+type faculty struct {
+	publicFaculty
+	Active  bool `json:"active"`
+	CanUndo bool `json:"can_undo"`
+}
+
+const facultyFields = "id,name,position,number,status,revision,active,can_undo"
+
+type scanner interface{ Scan(...any) error }
+
+func readFaculty(row scanner) (faculty, error) {
+	var f faculty
+	err := row.Scan(&f.ID, &f.Name, &f.Position, &f.Number, &f.Status, &f.Revision, &f.Active, &f.CanUndo)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = errMissing
+	}
+	return f, err
+}
+
+func faculties(ctx context.Context, q querier, where string, args ...any) ([]faculty, error) {
+	rows, err := q.QueryContext(ctx, "SELECT "+facultyFields+" FROM faculties "+where+" ORDER BY position,id", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]faculty, 0)
+	for rows.Next() {
+		f, err := readFaculty(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, f)
+	}
+	return result, rows.Err()
+}
+
+type mutation struct {
+	OperationID string `json:"operation_id"`
+	Revision    int64  `json:"expected_revision"`
+	Action      string `json:"action,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Position    int    `json:"position,omitempty"`
+	Active      *bool  `json:"active,omitempty"`
+	Password    string `json:"password,omitempty"`
+	Confirm     bool   `json:"confirm,omitempty"`
+}
+
+func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, m mutation) (faculty, bool, error) {
+	var f faculty
+	if !operationForm.MatchString(m.OperationID) || (kind == "create" && m.Revision != 0) || (kind != "create" && m.Revision < 1) {
+		return f, false, errInvalid
+	}
+	p, err := authenticate(ctx, s.db, token, role)
+	if err != nil {
+		return f, false, err
+	}
+	if role == "staff" {
+		id = p.FacultyID
+	}
+	actor := role
+	if id != 0 && role == "staff" {
+		actor = fmt.Sprintf("staff:%d", id)
+	}
+	command, err := json.Marshal(m)
+	if err != nil {
+		return f, false, err
+	}
+	fingerprint := s.mac(fmt.Sprintf("operation:%s:%d", kind, id), command)
+
+	var verifier []byte
+	if kind == "create" || kind == "password" {
+		if !validPassword(m.Password) {
+			return f, false, errInvalid
+		}
+		verifier, err = s.hash(ctx, m.Password)
+		if err != nil {
+			return f, false, err
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return f, false, err
+	}
+	defer tx.Rollback()
+	if _, err := authenticate(ctx, tx, token, role); err != nil {
+		return f, false, err
+	}
+	var oldFingerprint []byte
+	var oldResult []byte
+	err = tx.QueryRowContext(ctx, "SELECT fingerprint,result FROM operations WHERE actor=? AND operation_id=?", actor, m.OperationID).Scan(&oldFingerprint, &oldResult)
+	if err == nil {
+		if !hmac.Equal(fingerprint, oldFingerprint) {
+			return f, false, errOperation
+		}
+		err = json.Unmarshal(oldResult, &f)
+		return f, false, err
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return f, false, err
+	}
+	if kind != "create" {
+		f, err = readFaculty(tx.QueryRowContext(ctx, "SELECT "+facultyFields+" FROM faculties WHERE id=?", id))
+		if err != nil {
+			return f, false, err
+		}
+		if f.Revision != m.Revision {
+			return f, false, errConflict
+		}
+	}
+	now := time.Now().Unix()
+	switch kind {
+	case "create", "edit":
+		name := strings.TrimSpace(m.Name)
+		if name == "" || utf8.RuneCountInString(name) > 80 || m.Position < 1 || m.Position > 9999 ||
+			strings.ContainsFunc(name, func(r rune) bool { return (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) && r != '\u200c' }) {
+			return f, false, errInvalid
+		}
+		active := true
+		if m.Active != nil {
+			active = *m.Active
+		} else if kind == "edit" {
+			active = f.Active
+		}
+		if kind == "create" {
+			err = tx.QueryRowContext(ctx, "INSERT INTO faculties(name,position,active,updated_at) VALUES(?,?,?,?) RETURNING id", name, m.Position, active, now).Scan(&id)
+			if err == nil {
+				err = s.setStaffCredential(ctx, tx, id, m.Password, verifier)
+			}
+		} else {
+			_, err = tx.ExecContext(ctx, "UPDATE faculties SET name=?,position=?,active=?,updated_at=?,revision=revision+1 WHERE id=?", name, m.Position, active, now, id)
+			if err == nil && !active {
+				_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE faculty_id=?", id)
+			}
+		}
+	case "password":
+		err = s.setStaffCredential(ctx, tx, id, m.Password, verifier)
+		if err == nil {
+			_, err = tx.ExecContext(ctx, "UPDATE faculties SET updated_at=?,revision=revision+1 WHERE id=?", now, id)
+		}
+	case "action":
+		err = applyQueueAction(ctx, tx, f, actor, role, m, now)
+	default:
+		return f, false, errInvalid
+	}
+	if err != nil {
+		return f, false, err
+	}
+	f, err = readFaculty(tx.QueryRowContext(ctx, "SELECT "+facultyFields+" FROM faculties WHERE id=?", id))
+	if err != nil {
+		return f, false, err
+	}
+	result, err := json.Marshal(f)
+	if err != nil {
+		return f, false, err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO operations VALUES(?,?,?,?)", actor, m.OperationID, fingerprint, string(result)); err != nil {
+		return f, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return f, false, err
+	}
+	return f, true, nil
+}
+
+func (s *store) setStaffCredential(ctx context.Context, tx *sql.Tx, id int64, password string, hash []byte) error {
+	lookup := s.mac("staff lookup", []byte(password))
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM faculty_credentials WHERE lookup=?)", lookup).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return errDuplicate
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO faculty_credentials(faculty_id,lookup,verifier) VALUES(?,?,?)
+		ON CONFLICT(faculty_id) DO UPDATE SET lookup=excluded.lookup,verifier=excluded.verifier,version=version+1`, id, lookup, hash); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE faculty_id=?", id)
+	return err
+}
+
+func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor, role string, m mutation, now int64) error {
+	number, status, canUndo := f.Number, f.Status, true
+	switch m.Action {
+	case "next":
+		if (status != "idle" && !m.Confirm) || number == maxNumber {
+			return errAction
+		}
+		number++
+		status = "called"
+	case "present":
+		if status != "called" {
+			return errAction
+		}
+		status = "presenting"
+	case "undo":
+		if !f.CanUndo {
+			return errAction
+		}
+		err := tx.QueryRowContext(ctx, `SELECT before_number,before_status FROM queue_events
+			WHERE faculty_id=? ORDER BY revision DESC LIMIT 1`, f.ID).Scan(&number, &status)
+		if err != nil {
+			return err
+		}
+		canUndo = false
+	case "reset":
+		if role != "admin" {
+			return errForbidden
+		}
+		if !m.Confirm || status == "idle" {
+			return errAction
+		}
+		number, status, canUndo = 0, "idle", false
+	default:
+		return errInvalid
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE faculties SET number=?,status=?,can_undo=?,revision=revision+1,updated_at=? WHERE id=?", number, status, canUndo, now, f.ID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO queue_events(faculty_id,actor,operation_id,action,before_number,before_status,after_number,after_status,revision,created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?)`, f.ID, actor, m.OperationID, m.Action, f.Number, f.Status, number, status, f.Revision+1, now)
+	return err
+}

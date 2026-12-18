@@ -1,0 +1,486 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"image/png"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const cookieName = "i2p_queue_session"
+
+type server struct {
+	config
+	store       *store
+	api         *http.ServeMux
+	assets      http.Handler
+	page        []byte
+	logos       map[string][]byte
+	hub         hub
+	limiter     loginLimiter
+	socketSlots chan struct{}
+}
+
+func newServer(c config, s *store) (*server, error) {
+	a := &server{
+		config: c, store: s, api: http.NewServeMux(), socketSlots: make(chan struct{}, 128),
+		assets: http.FileServer(http.Dir(filepath.Join(c.webDir, "assets"))),
+		hub:    hub{listeners: make(map[chan struct{}]struct{})},
+		logos:  make(map[string][]byte),
+	}
+	if c.brandingDir != "" {
+		for _, name := range []string{"event.png", "university.png"} {
+			file, err := os.Open(filepath.Join(c.brandingDir, name))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			image, err := io.ReadAll(io.LimitReader(file, 512*1024+1))
+			file.Close()
+			if err != nil {
+				return nil, err
+			}
+			dims, err := png.DecodeConfig(bytes.NewReader(image))
+			if err != nil || len(image) > 512*1024 || dims.Width > 1600 || dims.Height > 1600 {
+				return nil, errors.New("invalid or oversized branding PNG")
+			}
+			a.logos[name] = image
+		}
+	}
+	index, err := os.ReadFile(filepath.Join(c.webDir, "index.html"))
+	if err != nil {
+		return nil, err
+	}
+	t, err := template.New("index").Parse(string(index))
+	if err != nil {
+		return nil, err
+	}
+	var page bytes.Buffer
+	err = t.Execute(&page, map[string]any{
+		"Root": c.prefix + "/", "EventLogo": a.logos["event.png"] != nil, "UniversityLogo": a.logos["university.png"] != nil,
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.page = page.Bytes()
+	a.api.HandleFunc("POST /api/auth/staff/login", a.login("staff"))
+	a.api.HandleFunc("POST /api/auth/admin/login", a.login("admin"))
+	a.api.HandleFunc("POST /api/auth/logout", a.logout)
+	a.api.HandleFunc("GET /api/auth/me", a.me)
+	a.api.HandleFunc("GET /api/public/state", a.getState("public"))
+	a.api.HandleFunc("GET /api/staff/state", a.getState("staff"))
+	a.api.HandleFunc("POST /api/staff/actions", a.mutate("staff", "action"))
+	a.api.HandleFunc("GET /api/staff/operations/{operation}", a.operation("staff"))
+	a.api.HandleFunc("GET /api/admin/operations/{operation}", a.operation("admin"))
+	a.api.HandleFunc("GET /api/admin/faculties", a.getState("admin"))
+	a.api.HandleFunc("POST /api/admin/faculties", a.mutate("admin", "create"))
+	a.api.HandleFunc("PATCH /api/admin/faculties/{id}", a.mutate("admin", "edit"))
+	a.api.HandleFunc("POST /api/admin/faculties/{id}/password", a.mutate("admin", "password"))
+	a.api.HandleFunc("POST /api/admin/faculties/{id}/actions", a.mutate("admin", "action"))
+	a.api.HandleFunc("GET /api/admin/events", a.events)
+	a.api.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, errMissing) })
+	return a, nil
+}
+
+func (a *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Cache-Control", "no-store")
+	if a.secure {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+	}
+	if a.prefix != "" && r.URL.Path == a.prefix && (r.Method == "GET" || r.Method == "HEAD") {
+		http.Redirect(w, r, a.prefix+"/", http.StatusPermanentRedirect)
+		return
+	}
+	if !strings.HasPrefix(r.URL.Path, a.prefix+"/") || r.URL.RawPath != "" || strings.Contains(r.URL.Path, "//") {
+		http.NotFound(w, r)
+		return
+	}
+	for part := range strings.SplitSeq(r.URL.Path, "/") {
+		if part == "." || part == ".." {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	path := strings.TrimPrefix(r.URL.Path, a.prefix)
+	switch {
+	case strings.HasPrefix(path, "/api/"):
+		if r.Method != "GET" && r.Method != "HEAD" &&
+			(r.Header.Get("Origin") != a.origin || r.Header.Get("Sec-Fetch-Site") == "cross-site") {
+			writeError(w, errForbidden)
+			return
+		}
+		http.StripPrefix(a.prefix, a.api).ServeHTTP(w, r)
+	case path == "/ws" && r.Method == "GET":
+		a.websocket(w, r)
+	case path == "/healthz" && (r.Method == "GET" || r.Method == "HEAD"):
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := a.store.db.PingContext(ctx); err != nil {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case strings.HasPrefix(path, "/assets/") && (r.Method == "GET" || r.Method == "HEAD"):
+		asset := strings.TrimPrefix(path, "/assets/")
+		if asset == "" || strings.Contains(asset, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		http.StripPrefix(a.prefix+"/assets", a.assets).ServeHTTP(w, r)
+	case strings.HasPrefix(path, "/branding/") && (r.Method == "GET" || r.Method == "HEAD"):
+		if image := a.logos[strings.TrimPrefix(path, "/branding/")]; image != nil {
+			w.Header().Set("Content-Type", "image/png")
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(image))
+			return
+		}
+		http.NotFound(w, r)
+	case (path == "/" || path == "/staff" || path == "/admin") && (r.Method == "GET" || r.Method == "HEAD"):
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' "+wsOrigin(a.origin)+"; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.page))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func wsOrigin(origin string) string {
+	switch {
+	case strings.HasPrefix(origin, "https:"):
+		return "wss:" + strings.TrimPrefix(origin, "https:")
+	default:
+		return "ws:" + strings.TrimPrefix(origin, "http:")
+	}
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, payload any) error {
+	if kind, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); kind != "application/json" {
+		return errInvalid
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	d.DisallowUnknownFields()
+	if err := d.Decode(payload); err != nil {
+		return errInvalid
+	}
+	if err := d.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return errInvalid
+	}
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	status, code := http.StatusInternalServerError, "server_error"
+	switch err {
+	case errAuth:
+		status, code = http.StatusUnauthorized, err.Error()
+	case errForbidden:
+		status, code = http.StatusForbidden, err.Error()
+	case errInvalid:
+		status, code = http.StatusBadRequest, err.Error()
+	case errMissing:
+		status, code = http.StatusNotFound, err.Error()
+	case errConflict, errOperation, errDuplicate, errAction:
+		status, code = http.StatusConflict, err.Error()
+	default:
+		// Avoid printing request data, SQL arguments or credentials.
+		slog.Error("request failed", "error_type", fmtType(err))
+	}
+	writeJSON(w, status, map[string]string{"code": code})
+}
+
+func (a *server) token(r *http.Request) string {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func (a *server) sessionCookie(w http.ResponseWriter, value string, maxAge int) {
+	path := a.prefix
+	if path == "" {
+		path = "/"
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieName, Value: value, Path: path, MaxAge: maxAge,
+		HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func (a *server) me(w http.ResponseWriter, r *http.Request) {
+	p, err := authenticate(r.Context(), a.store.db, a.token(r), "")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (a *server) login(role string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
+		if err := readJSON(w, r, &request); err != nil || len(request.Password) == 0 || len(request.Password) > 128 ||
+			(role == "staff" && request.Username != "") || len(request.Username) > 48 {
+			writeError(w, errInvalid)
+			return
+		}
+		ip := a.clientIP(r)
+		if !a.limiter.allow(ip, time.Now()) {
+			w.Header().Set("Retry-After", "300")
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"code": "too_many_attempts"})
+			return
+		}
+		token, err := a.store.login(r.Context(), role, request.Username, request.Password)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		a.limiter.clear(ip)
+		if old := a.token(r); len(old) == 64 {
+			if _, err := a.store.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token=?", tokenHash(old)); err != nil {
+				writeError(w, err)
+				return
+			}
+			a.hub.notify()
+		}
+		a.sessionCookie(w, token, int(sessionTTL.Seconds()))
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *server) logout(w http.ResponseWriter, r *http.Request) {
+	if _, err := authenticate(r.Context(), a.store.db, a.token(r), ""); err != nil {
+		writeError(w, err)
+		return
+	}
+	if _, err := a.store.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token=?", tokenHash(a.token(r))); err != nil {
+		writeError(w, err)
+		return
+	}
+	a.sessionCookie(w, "", -1)
+	a.hub.notify()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *server) state(ctx context.Context, token, role string) (any, error) {
+	if role == "public" {
+		rows, err := faculties(ctx, a.store.db, "WHERE active=1")
+		pub := make([]publicFaculty, 0, len(rows))
+		for _, row := range rows {
+			pub = append(pub, row.publicFaculty)
+		}
+		return pub, err
+	}
+	tx, err := a.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	p, err := authenticate(ctx, tx, token, role)
+	if err != nil {
+		return nil, err
+	}
+	if role == "staff" {
+		return faculties(ctx, tx, "WHERE id=?", p.FacultyID)
+	}
+	return faculties(ctx, tx, "")
+}
+
+func (a *server) getState(role string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		state, err := a.state(r.Context(), a.token(r), role)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, state)
+	}
+}
+
+func (a *server) mutate(role, kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var id int64
+		if role == "admin" && kind != "create" {
+			var err error
+			id, err = strconv.ParseInt(r.PathValue("id"), 10, 64)
+			if err != nil || id < 1 {
+				writeError(w, errMissing)
+				return
+			}
+		}
+		var payload mutation
+		if err := readJSON(w, r, &payload); err != nil {
+			writeError(w, err)
+			return
+		}
+		f, changed, err := a.store.mutate(r.Context(), a.token(r), role, kind, id, payload)
+		if err == errConflict {
+			writeJSON(w, http.StatusConflict, struct {
+				Code    string  `json:"code"`
+				Current faculty `json:"current"`
+			}{err.Error(), f})
+			return
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if changed {
+			a.hub.notify()
+		}
+		writeJSON(w, http.StatusOK, f)
+	}
+}
+
+func (a *server) operation(role string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		tx, err := a.store.db.BeginTx(ctx, nil)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		defer tx.Rollback()
+		p, err := authenticate(ctx, tx, a.token(r), role)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		actor := p.Role
+		if role == "staff" {
+			actor += ":" + strconv.FormatInt(p.FacultyID, 10)
+		}
+		var result json.RawMessage
+		var stored string
+		err = tx.QueryRowContext(ctx, "SELECT result FROM operations WHERE actor=? AND operation_id=?", actor, r.PathValue("operation")).Scan(&stored)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = errMissing
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		result = json.RawMessage(stored)
+		writeJSON(w, http.StatusOK, result)
+	}
+}
+
+type event struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Action    string `json:"action"`
+	Number    int    `json:"number"`
+	Status    string `json:"status"`
+	Timestamp int64  `json:"created_at"`
+}
+
+func (a *server) events(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if _, err := authenticate(ctx, a.store.db, a.token(r), "admin"); err != nil {
+		writeError(w, err)
+		return
+	}
+	rows, err := a.store.db.QueryContext(ctx, `SELECT e.id,f.name,e.action,e.after_number,e.after_status,e.created_at FROM queue_events e
+		JOIN faculties f ON e.faculty_id=f.id ORDER BY e.id DESC LIMIT 100`)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer rows.Close()
+	result := make([]event, 0)
+	for rows.Next() {
+		var e event
+		if err := rows.Scan(&e.ID, &e.Name, &e.Action, &e.Number, &e.Status, &e.Timestamp); err != nil {
+			writeError(w, err)
+			return
+		}
+		result = append(result, e)
+	}
+	if err := rows.Err(); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+type attempts struct {
+	count int
+	until time.Time
+}
+
+type loginLimiter struct {
+	mu     sync.Mutex
+	global attempts
+	ips    map[string]attempts
+}
+
+func (l *loginLimiter) allow(ip string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.global.until.After(now) {
+		l.global = attempts{until: now.Add(5 * time.Minute)}
+		l.ips = make(map[string]attempts)
+	}
+	value := l.ips[ip]
+	if value.count >= 20 || l.global.count >= 300 {
+		return false
+	}
+	value.count++
+	l.ips[ip] = value
+	l.global.count++
+	return true
+}
+
+func (l *loginLimiter) clear(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.ips, ip)
+}
+
+func (a *server) clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return ""
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return ""
+	}
+	for _, trusted := range a.proxies {
+		if trusted.Contains(addr.Unmap()) {
+			if field, err := netip.ParseAddr(r.Header.Get("X-Real-IP")); err == nil && field.Zone() == "" {
+				return field.Unmap().String()
+			}
+			break
+		}
+	}
+	return addr.Unmap().String()
+}

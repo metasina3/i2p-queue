@@ -1,0 +1,100 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+func fmtType(err error) string { return fmt.Sprintf("%T", err) }
+
+func main() {
+	// Secure newly created database and backup files, including WAL sidecars.
+	syscall.Umask(0077)
+	if err := run(os.Args[1:]); err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	c, err := runtimeConfig()
+	if err != nil {
+		return err
+	}
+	if len(args) == 1 && args[0] == "healthcheck" {
+		client := &http.Client{Timeout: 3 * time.Second}
+		req, err := http.NewRequest("GET", "http://127.0.0.1:"+c.port+c.prefix+"/healthz", nil)
+		if err != nil {
+			return err
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusNoContent {
+			return errors.New("health check failed")
+		}
+		return nil
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	s, err := openStore(ctx, c)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer s.db.Close()
+	if len(args) == 1 && args[0] == "rotate-admin" {
+		return s.rotateAdmin(ctx, os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD"))
+	}
+	if len(args) == 2 && args[0] == "backup" {
+		dest, err := filepath.Abs(args[1])
+		if err != nil {
+			return err
+		}
+		if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("backup destination must be a new file")
+		}
+		_, err = s.db.ExecContext(ctx, "VACUUM INTO ?", dest)
+		return err
+	}
+	if len(args) != 0 {
+		return errors.New("usage: i2p-queue [healthcheck | rotate-admin | backup DESTINATION]")
+	}
+	a, err := newServer(c, s)
+	if err != nil {
+		return err
+	}
+	httpServer := &http.Server{
+		Addr: net.JoinHostPort("0.0.0.0", c.port), Handler: a,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second,
+		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024,
+	}
+	shutdownDone := make(chan struct{})
+	go func() {
+		defer close(shutdownDone)
+		<-ctx.Done()
+		a.hub.close()
+		shutdown, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdown); err != nil {
+			_ = httpServer.Close()
+		}
+	}()
+	slog.Info("queue listening", "port", c.port, "prefix", c.prefix+"/")
+	err = httpServer.ListenAndServe()
+	if errors.Is(err, http.ErrServerClosed) {
+		<-shutdownDone
+		return nil
+	}
+	return err
+}
