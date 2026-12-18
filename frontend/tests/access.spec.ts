@@ -121,6 +121,10 @@ test('faculty access, session revocation, downloads and staff installation', asy
 
     await staff.goto(link)
     await expect(staff.getByRole('heading', { name: facultyName })).toBeVisible()
+    await staff.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
+    await expect(staff.getByRole('heading', { name: 'افزودن به صفحه اصلی' })).toBeHidden()
+    await staff.reload()
+    await expect(staff.getByRole('button', { name: 'راهنمای نصب' })).toBeVisible()
     await expect(dialog.getByText('۲ نشست فعال · ۲ متصل')).toBeVisible()
     const advance = (page: Page) => page.evaluate(async () => {
       const response = await fetch(new URL('api/staff/actions', document.baseURI), {

@@ -12,6 +12,10 @@ const dismissKey = 'i2p-install-dismissed:' + url()
 let nativeInstall: NativeInstall | undefined
 let installed = wasInstalled()
 
+function rememberDismissal() {
+  try { localStorage.setItem(dismissKey, '1') } catch { /* Installation also works with storage disabled. */ }
+}
+
 export function prepareStaffInstall() {
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault()
@@ -20,6 +24,7 @@ export function prepareStaffInstall() {
   })
   window.addEventListener('appinstalled', () => {
     installed = true
+    rememberDismissal()
     nativeInstall = undefined
     window.dispatchEvent(new Event('i2p-install-change'))
   })
@@ -38,6 +43,10 @@ export function StaffInstall() {
   const [native, setNative] = useState(nativeInstall)
   const [feedback, setFeedback] = useState('')
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+  const android = navigator.userAgent.includes('Android')
+  const manual = ios ? 'در Safari دکمه اشتراک‌گذاری را بزنید و «افزودن به صفحه اصلی» را انتخاب کنید'
+    : android ? 'در Chrome اندروید منوی مرورگر را باز کنید و «نصب برنامه» یا «افزودن به صفحه اصلی» را بزنید'
+    : 'اگر مرورگر گزینه نصب برنامه دارد، آن را در نوار نشانی یا منوی مرورگر انتخاب کنید'
 
   useEffect(() => {
     function update() {
@@ -54,7 +63,7 @@ export function StaffInstall() {
   }, [])
 
   function dismiss() {
-    try { localStorage.setItem(dismissKey, '1') } catch { /* The prompt also works with storage disabled. */ }
+    rememberDismissal()
     setOpen(false)
   }
 
@@ -64,7 +73,10 @@ export function StaffInstall() {
     setNative(undefined)
     try {
       const choice = await native.prompt()
-      if (choice.outcome === 'accepted') setInstalled(true)
+      if (choice.outcome === 'accepted') {
+        rememberDismissal()
+        setInstalled(true)
+      }
     } catch { setFeedback('از منوی مرورگر برای نصب استفاده کنید') }
   }
 
@@ -72,9 +84,7 @@ export function StaffInstall() {
   if (!open) return <button className="quiet" onClick={() => setOpen(true)}><Smartphone aria-hidden="true" />راهنمای نصب</button>
   return <section className="install-tip" aria-label="افزودن به صفحه اصلی">
     <h2><Smartphone aria-hidden="true" />افزودن به صفحه اصلی</h2>
-    <p>{native ? 'پنل منشی را مستقیم از صفحه اصلی باز کنید' : ios
-      ? 'در Safari دکمه اشتراک‌گذاری را بزنید و «افزودن به صفحه اصلی» را انتخاب کنید'
-      : 'در Chrome اندروید منوی مرورگر را باز کنید و «نصب برنامه» یا «افزودن به صفحه اصلی» را بزنید'}</p>
+    <p>{native ? 'پنل منشی را مستقیم از صفحه اصلی باز کنید' : manual}</p>
     {feedback && <small role="status">{feedback}</small>}
     <div className="buttons">
       {native && <button className="primary" onClick={() => void prompt()}>نصب برنامه</button>}
