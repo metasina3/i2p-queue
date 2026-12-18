@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+image=${1:?Usage: deploy/verify-proxies.sh IMAGE}
+qa=$(mktemp -d "$repo/.proxy-qa.XXXXXX")
+run_id=$(basename "$qa" | cut -d. -f3 | tr '[:upper:]' '[:lower:]')
+network="i2p-proxy-$run_id"
+queue="$network-queue"
+proxy="$network-proxy"
+cleanup() {
+  docker rm -fv "$proxy" "$queue" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  rm -rf -- "$qa"
+}
+trap cleanup EXIT
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
+  -addext 'subjectAltName=IP:127.0.0.1' -keyout "$qa/tls.key" -out "$qa/tls.crt" 2>/dev/null
+fingerprint=$(openssl x509 -in "$qa/tls.crt" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)
+docker network create "$network" >/dev/null
+
+for scenario in 'caddy /queue 3441 3081' 'nginx /festival/rooms 3442 3082'; do
+  read -r kind base tls_port http_port <<< "$scenario"
+  origin="https://127.0.0.1:$tls_port"
+  envfile="$qa/queue.env"
+  (umask 077; cat > "$envfile" <<ENV
+PUBLIC_ORIGIN=$origin
+BASE_PATH=$base
+APP_PORT=8190
+ADMIN_USERNAME=qa-admin
+ADMIN_PASSWORD=synthetic-only-admin
+STAFF_LOOKUP_KEY=$(openssl rand -base64 32)
+FACULTY_PASSWORD_ENCRYPTION_KEY=$(openssl rand -base64 32)
+ENV
+  )
+  docker run -d --name "$queue" --network "$network" --env-file "$envfile" "$image" >/dev/null
+  rm -f -- "$envfile"
+  if [[ "$kind" == caddy ]]; then
+    {
+      printf '{\n  http_port %s\n  https_port %s\n}\n' "$http_port" "$tls_port"
+      sed -e '/^rooms\.example\.org/,$d' -e "s|^queue.example.org {|https://127.0.0.1:$tls_port {\n  tls /qa/tls.crt /qa/tls.key|" \
+        -e "s|127.0.0.1:8080|$queue:8190|" "$repo/deploy/Caddyfile"
+    } > "$qa/Caddyfile"
+    docker create --name "$proxy" --network "$network" -p "127.0.0.1:$tls_port:$tls_port" -p "127.0.0.1:$http_port:$http_port" \
+      caddy:2-alpine caddy run --config /qa/Caddyfile --adapter caddyfile >/dev/null
+    docker cp "$qa" "$proxy:/qa"
+    docker start "$proxy" >/dev/null
+    docker exec "$proxy" caddy validate --config /qa/Caddyfile --adapter caddyfile
+  else
+    sed -e "s|listen 80;|listen $http_port;|g" -e "s|listen 443 ssl;|listen $tls_port ssl;|g" \
+      -e "s|127.0.0.1:8080|$queue:8190|" -e 's|server_name rooms.example.org;|server_name 127.0.0.1;|g' \
+      -e 's|/etc/letsencrypt/live/[^/]*/fullchain.pem|/qa/tls.crt|g' -e 's|/etc/letsencrypt/live/[^/]*/privkey.pem|/qa/tls.key|g' \
+      -e "s|https://rooms.example.org|$origin|g" "$repo/deploy/nginx.conf" > "$qa/nginx.conf"
+    docker create --name "$proxy" --network "$network" -p "127.0.0.1:$tls_port:$tls_port" -p "127.0.0.1:$http_port:$http_port" nginx:alpine >/dev/null
+    docker cp "$qa" "$proxy:/qa"
+    docker cp "$qa/nginx.conf" "$proxy:/etc/nginx/conf.d/default.conf"
+    docker cp "$repo/deploy/i2p-queue-proxy.inc" "$proxy:/etc/nginx/i2p-queue-proxy.inc"
+    docker start "$proxy" >/dev/null
+    docker exec "$proxy" nginx -t
+  fi
+  curl -fsS --cacert "$qa/tls.crt" --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null "$origin$base/healthz"
+  [[ $(curl -sS -o /dev/null -w '%{http_code}:%{redirect_url}' "http://127.0.0.1:$http_port$base/") == "308:$origin$base/" ]]
+  [[ $(curl -sS --cacert "$qa/tls.crt" -o /dev/null -w '%{http_code}:%{redirect_url}' "$origin$base") == "308:$origin$base/" ]]
+  for mark in i2p university campus; do
+    cmp "$repo/assets/branding/$mark.webp" <(curl -fsS --cacert "$qa/tls.crt" "$origin$base/branding/$mark.webp")
+  done
+  TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- queue.spec.ts access.spec.ts --output "$qa/playwright-$kind"
+  docker rm -fv "$proxy" "$queue" >/dev/null
+  printf 'Verified %s HTTPS and WSS at %s.\n' "$kind" "$base"
+done

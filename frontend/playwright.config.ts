@@ -12,7 +12,10 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: origin + prefix + '/',
-    launchOptions: { executablePath: process.env.CHROMIUM_PATH },
+    launchOptions: {
+      executablePath: process.env.CHROMIUM_PATH,
+      args: process.env.TEST_TLS_SPKI ? ['--ignore-certificate-errors-spki-list=' + process.env.TEST_TLS_SPKI] : [],
+    },
     ignoreHTTPSErrors: process.env.TEST_ALLOW_SELF_SIGNED === 'true',
     trace: 'off',
   },

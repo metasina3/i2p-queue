@@ -1,6 +1,6 @@
 services:
   queue:
-    image: ${QUEUE_IMAGE:-ghcr.io/metasina3/i2p-queue:v1.0.0}
+    image: ${QUEUE_IMAGE:?Set QUEUE_IMAGE to a pinned release image}
     restart: unless-stopped
     ports:
       - "${HOST_BIND_ADDRESS:-127.0.0.1}:${HOST_PORT:-8080}:${APP_PORT:-8080}"

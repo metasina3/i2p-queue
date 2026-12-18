@@ -35,7 +35,7 @@ ENV
   fi
   if [[ "$label" == default ]]; then capture=${TEST_SCREENSHOTS:-}; else capture=; fi
   TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_SCREENSHOTS="$capture" \
-    TEST_COMPOSE_PROJECT="$project" TEST_COMPOSE_ENV="$envfile" npm --prefix "$repo/frontend" test -- queue.spec.ts
+    TEST_COMPOSE_PROJECT="$project" TEST_COMPOSE_ENV="$envfile" npm --prefix "$repo/frontend" test -- queue.spec.ts --output "$qa/queue-$label"
   before=$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")
   compose restart queue
   compose up --wait --wait-timeout 60 --pull never
@@ -67,11 +67,14 @@ PY
         rm -f /data/queue.db-wal /data/queue.db-shm
         mv /data/.restore.db /data/queue.db
       '
-    compose run --rm --no-deps queue revoke-sessions
+    compose run --rm --no-deps queue revoke-access
     compose up --wait --wait-timeout 60 --pull never
     [[ "$before" == "$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")" ]]
-    TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" npm --prefix "$repo/frontend" test -- tv-board.spec.ts
+    TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_TV_SHOTS="${TEST_TV_SHOTS:-}" npm --prefix "$repo/frontend" test -- tv-board.spec.ts --output "$qa/tv-$label"
   fi
+  if [[ "$label" == default ]]; then access_capture=${TEST_ACCESS_SHOTS:-}; else access_capture=; fi
+  TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_ACCESS_SHOTS="$access_capture" \
+    npm --prefix "$repo/frontend" test -- access.spec.ts --output "$qa/access-$label"
   compose down --volumes
   printf 'Verified %s path on APP_PORT=%s and HOST_PORT=%s.\n' "$label" "$appport" "$hostport"
 done

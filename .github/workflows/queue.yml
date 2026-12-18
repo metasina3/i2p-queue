@@ -46,6 +46,7 @@ jobs:
         run: |
           docker build --pull -t i2p-queue:ci .
           deploy/verify-image.sh i2p-queue:ci
+          deploy/verify-proxies.sh i2p-queue:ci
 
   publish:
     if: github.ref_type == 'tag' && github.repository == 'metasina3/i2p-queue'

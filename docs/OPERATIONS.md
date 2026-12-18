@@ -1,42 +1,102 @@
-# Staging operations
+# راهنمای نصب و بهره‌برداری I2P Queue
 
-## Install a released image
+## راه‌اندازی با Docker Compose
 
-1. Download the deployment bundle from the [GitHub Release](https://github.com/metasina3/i2p-queue/releases). Extract it on a Docker host with Docker Engine 25 or later and Compose v2. Each bundle pins an image digest in `.env.example`.
-2. Run `umask 077`, then `cp .env.example .env` and `chmod 600 .env`. Set `PUBLIC_ORIGIN` to the canonical HTTPS origin with no path. Set `BASE_PATH` to `/queue`, `/` or the subpath used by the proxy. Use one stable Compose project directory or set `COMPOSE_PROJECT_NAME=i2p-queue` in the local file so the instance keeps the same volume across release bundles.
-3. For the first start, set `ADMIN_USERNAME` (3–48 ASCII letters, digits, dot, underscore or hyphen) and `ADMIN_PASSWORD` (unique, preferably 24 or more randomly generated characters). Generate the separate `STAFF_LOOKUP_KEY` with `openssl rand -base64 32`. Keep that key in protected offline recovery storage alongside the deployment's secrets. Single-quote passwords in Compose dotenv syntax when they include dollar signs. The first boot validates credentials before committing the new database schema. A later restart preserves the stored login. On successful setup, remove the bootstrap username and password from the service environment by clearing them in `.env` and recreating the container.
-4. Choose the [Caddyfile](../deploy/Caddyfile) or [Nginx configuration](../deploy/nginx.conf). Configure the same origin and prefix. Leave `HOST_BIND_ADDRESS=127.0.0.1` for a proxy on the same host. Set `HOST_PORT` to the proxy upstream port, and `APP_PORT` to the container port. If you use Nginx, install [the shared proxy include](../deploy/i2p-queue-proxy.inc) at `/etc/nginx/i2p-queue-proxy.inc`. Configure DNS and certificates for the selected hostname. The examples include default, nested and dedicated root virtual hosts. Apply only the relevant site. Both proxies forward the path unchanged. Caddy upgrades WebSocket automatically. Nginx uses an explicit upgrade map.
-5. The proxy examples overwrite `X-Real-IP`. Set `TRUST_PROXY_CIDRS` to the immediate proxy's address as seen by the app, for example a specific Docker bridge gateway as a `/32` when the Docker port is exposed only through that host. With the setting empty, throttling uses the direct peer address. Restrict upstream port access to the proxy host or private proxy network.
-6. Run `docker compose pull` and `docker compose up -d --wait`. Check `docker compose ps`, validate your proxy with `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` or `nginx -t`, and reload it. Confirm the TV, `staff` and `admin` routes, the connection indicator, and a synthetic call before operational use. The Go health check targets the configured path and port inside the container.
-
-The same image runs on any valid origin, prefix and ports. Accept traffic only after TLS is configured. Local test hosts can use `PUBLIC_ORIGIN=http://127.0.0.1:<HOST_PORT>` and `ALLOW_INSECURE_HTTP=true`. Browser test users need the exact configured origin for authentication and WebSocket reads.
-
-### Approved logos
-
-The image bundles all three owner-approved marks from `assets/branding/`. The TV loads them automatically from the same origin and configured base path.
-
-## Run the event
-
-- Administrator — sign in on `admin`, add each faculty in display order, and share a unique random password with its secretary through an approved private channel. Disabling a faculty removes it from the TV and ends its sessions. Rotating a password also ends those sessions. Reset a counter only after confirming the correct faculty.
-- Secretary — sign in on `staff` with the faculty password. Use «نوبت بعدی» to call a number, «ورود به جلسه» when that number enters, and «بازگردانی آخرین تغییر» to correct the last eligible change. The updated state appears after server confirmation.
-- TV operator — open the configured base URL and use the browser's full-screen control. A red number is called, green is presenting, and a grey dash is idle. During a disconnection, the screen retains the last received state and shows «اتصال قطع شده». Staff can resume after the connection indicator returns. A request missing its acknowledgment is checked by its original operation ID.
-- If the service fails — keep the last displayed state visible, check proxy and container health, and restore service before resuming calls. Agree on a temporary in-person procedure with event staff if the outage is prolonged.
-
-## Rotate or recover the administrator
-
-Update `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` to the new values. Stop the service and run the explicit rotation.
+۱. بسته `i2p-queue-deploy-<version>.tar.gz` مربوط به نسخه تأییدشده را از [GitHub Releases](https://github.com/metasina3/i2p-queue/releases) بگیرید. بسته هر نسخه digest همان image را در `.env.example` دارد. فایل‌ها را در یک پوشه ثابت کنار Docker Engine 25 یا جدیدتر و Compose v2 نگه دارید.
 
 ```sh
-docker compose stop queue
-docker compose run --rm --no-deps queue rotate-admin
-docker compose up -d --wait
+umask 077
+tar -xzf i2p-queue-deploy-<version>.tar.gz
+cd i2p-queue-deploy-<version>
+cp .env.example .env
+chmod 600 .env
 ```
 
-The operation revokes administrator sessions. Remove the bootstrap values from the live environment after you have verified the new login. Keep `STAFF_LOOKUP_KEY` unchanged. The system uses it to find existing faculty credentials, so restoring the SQLite database requires the key used by that backup.
+۲. `.env` را تنظیم کنید. `QUEUE_IMAGE` را با digest بسته نگه دارید. برای استفاده از یک volume ثابت بین پوشه‌های نسخه، `COMPOSE_PROJECT_NAME=i2p-queue` را تنظیم کنید. نمونه زیر برای پراکسی روی همان میزبان است.
 
-## Online backup
+```dotenv
+PUBLIC_ORIGIN=https://queue.example.org
+BASE_PATH=/queue
+HOST_BIND_ADDRESS=127.0.0.1
+HOST_PORT=8180
+APP_PORT=8080
+```
 
-Use a new name each time. The executable creates a consistent SQLite snapshot with `VACUUM INTO`, then syncs the file and its directory. Allow space for both the live database and its backup.
+- `PUBLIC_ORIGIN` نشانی عمومی HTTPS تا نام دامنه و پورت است. `BASE_PATH` می‌تواند `/queue`، مسیر تو در تو مانند `/festival/rooms` یا `/` روی یک دامنه اختصاصی باشد. `HOST_PORT` پورت upstream پراکسی است و `APP_PORT` پورت غیرممتاز داخل کانتینر.
+- دو بار فرمان زیر را اجرا کنید. نتیجه اول را در `STAFF_LOOKUP_KEY` و نتیجه دوم را در `FACULTY_PASSWORD_ENCRYPTION_KEY` ذخیره کنید و هر دو را در محل بازیابی حفاظت‌شده نگه دارید.
+
+```sh
+openssl rand -base64 32
+openssl rand -base64 32
+```
+
+- برای دیتابیس تازه، `ADMIN_USERNAME` را با ۳ تا ۴۸ نویسه لاتین، رقم، نقطه، خط تیره یا زیرخط و `ADMIN_PASSWORD` را با یک رمز تصادفی یکتا (ترجیحاً ۲۴ نویسه یا بیشتر) تنظیم کنید. مقادیر دارای `$` را در فایل `.env` با نقل‌قول تکی درج کنید. پس از تأیید ورود اولیه، دو مقدار اولیه مدیر را در `.env` خالی و کانتینر را با `docker compose up -d --wait` بازسازی کنید. رمز ثبت‌شده در راه‌اندازی مجدد حفظ می‌شود.
+
+۳. یکی از دو پراکسی زیر را تنظیم کنید، سپس سرویس را راه بیندازید.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+docker compose ps
+curl -fsS -o /dev/null https://queue.example.org/queue/healthz
+```
+
+پاسخ healthz باید `204` باشد. `docker compose logs --tail=80 queue` وضعیت راه‌اندازی برنامه را نشان می‌دهد. نمایشگر، `staff` و `admin` را باز کنید و در محیط آزمایشی یک فراخوان انجام دهید. سه نشان رسمی در image موجودند و خودکار بارگذاری می‌شوند.
+
+## پراکسی Caddy
+
+DNS دامنه را به میزبان وصل کنید و دسترسی پورت‌های ۸۰ و ۴۴۳ را برای TLS فراهم کنید. این بلوک را به `/etc/caddy/Caddyfile` اضافه کنید. دامنه، مسیر و upstream باید با `.env` یکی باشند.
+
+```caddyfile
+queue.example.org {
+    @queue path /queue /queue/*
+    handle @queue {
+        reverse_proxy 127.0.0.1:8180 {
+            header_up X-Real-IP {remote_host}
+        }
+    }
+    handle {
+        respond 404
+    }
+}
+```
+
+```sh
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+```
+
+Caddy تبدیل HTTP به HTTPS و ارتقای WebSocket را انجام می‌دهد. برای مسیر سفارشی هر دو مقدار matcher را عوض کنید. برای ریشه، `reverse_proxy` را مستقیماً در بلوک دامنه قرار دهید. `handle` مسیر کامل را به Go می‌رساند. [نمونه‌های آماده Caddy](../deploy/Caddyfile)
+
+## پراکسی Nginx
+
+ابتدا DNS و گواهی معتبر دامنه را آماده کنید. فایل مشترک پراکسی را نصب کنید و فقط بلوک HTTP و HTTPS مربوط به مسیر خود را از نمونه `deploy/nginx.conf` در `/etc/nginx/conf.d/i2p-queue.conf` قرار دهید. بخش‌های `map` و `upstream` را هم نگه دارید. نام دامنه، مسیر گواهی و پورت upstream را تنظیم کنید.
+
+```sh
+sudo install -m 0644 deploy/i2p-queue-proxy.inc /etc/nginx/i2p-queue-proxy.inc
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+برای مسیر سفارشی `location =` و `location ^~` را هماهنگ کنید. برای ریشه نمونه `location /` را انتخاب کنید. include مشترک مسیر را حفظ می‌کند و headerهای `Upgrade` و `Connection` را برای WSS می‌فرستد. گزارش دسترسی نمونه، query string را ثبت نمی‌کند. [پیکربندی کامل Nginx](../deploy/nginx.conf)
+
+در هر دو پراکسی، `X-Real-IP` با آدرس اتصال کاربر جایگزین می‌شود. در صورت نیاز `TRUST_PROXY_CIDRS` را روی IP واقعی پراکسی مستقیم از دید کانتینر بگذارید، مثلاً آدرس gateway مشخص با `/32`. با مقدار خالی، محدودیت تلاش از آدرس همتای مستقیم استفاده می‌کند. مسیر داخلی Docker را فقط برای پراکسی در دسترس نگه دارید. HTTP فقط برای آزمون محلی با `ALLOW_INSECURE_HTTP=true` و origin صریح loopback مجاز است.
+
+## اداره جشنواره
+
+- **مدیر.** دانشکده را با نام، ترتیب و رمز یکتای تصادفی اضافه کنید. از دکمه «دسترسی» برای ساخت رمزینه، کپی پیوند، چاپ یا دریافت تصویر و نمایش رمز استفاده کنید. پیوند به مدت ۲۴ ساعت قابل استفاده مجدد است. ساخت رمزینه تازه، قبلی را باطل می‌کند. رمزینه و پیوند را از کانال خصوصی تحویل دهید. ورود با رمز دانشکده همچنان ممکن است.
+- **نشست‌ها.** «نشست فعال» ورود معتبر را می‌شمارد. «متصل» یعنی آن نشست اکنون WebSocket دارد. چند ورود در مرورگرهای مختلف جداگانه شمرده می‌شوند. «خروج نشست» و «خروج همه نشست‌ها» دسترسی جاری را پایان می‌دهند و پیوند یا رمز را تغییر نمی‌دهند. «ابطال پیوند» جلوی ورود دوباره با همان پیوند را می‌گیرد. تغییر رمز یا غیرفعال‌کردن دانشکده هم دعوت و هم نشست‌های آن را باطل می‌کند.
+- **منشی.** صفحه `staff` را با رمز یا رمزینه باز کنید. پس از ورود، راهنمای «افزودن به صفحه اصلی» ظاهر می‌شود. در iOS از منوی اشتراک Safari و در Android از منوی Chrome یا دکمه نصب استفاده کنید. راهنما دوباره از پنل قابل بازکردن است. میانبر صفحه ورود یا پنل آنلاین را باز می‌کند. پس از قطع اتصال، برای انجام تغییر منتظر بازگشت نشان اتصال بمانید.
+- **نمایشگر.** نشانی پایه را در مرورگر تمام‌صفحه کنید. عدد قرمز برای فراخوان، سبز برای ورود به جلسه و خط تیره برای حالت آماده است. در قطعی، آخرین وضعیت باقی می‌ماند و پیام در گوشه پایین راست نمایش داده می‌شود.
+- **خروجی.** از «خروجی رمزها» و رمز فعلی مدیر استفاده کنید. PDF فارسی راست‌به‌چپ و XLSX شامل دانشکده‌های فعال و غیرفعال‌اند. مقدار دقیق نویسه‌های خارج از قلم PDF در XLSX قابل دریافت است. خروجی را در دسترس محدود نگه دارید و پس از مصرف حذف کنید. رخداد ساخت دعوت، نمایش رمز، خروجی و ابطال نشست در SQLite بدون متن رمز یا دعوت ثبت می‌شود.
+
+## ارتقا و بازیابی کلیدها
+
+- قبل از تغییر نسخه، bundle و digest فعلی، پراکسی و نسخه پشتیبان معتبر دیتابیس را حفظ کنید. در همان Compose project از digest نسخه جدید استفاده کنید و `docker compose pull` و `docker compose up -d --wait` را اجرا کنید.
+- اولین اجرای نسخه جدید migration را انجام می‌دهد. رمزهای قدیمی به صورت hash معتبر می‌مانند و می‌توان با آن‌ها وارد شد. برای نمایش و خروجی هر رمز قدیمی، مدیر باید آن را از «تغییر رمز دانشکده» دوباره صادر کند. تغییر رمز، دعوت‌ها و نشست‌های قدیمی آن دانشکده را پایان می‌دهد.
+- `STAFF_LOOKUP_KEY` برای جست‌وجوی رمز و digest دعوت و `FACULTY_PASSWORD_ENCRYPTION_KEY` برای بازیابی رمزهای تازه است. هر دو باید دقیقاً با کلیدهای همان نسخه پشتیبان سازگار باشند. یک کپی حفاظت‌شده از هر کلید را جدا از فایل دیتابیس نگه دارید. تغییر مقدار کلید در `.env` کافی نیست. در صورت ناهماهنگی برنامه متوقف می‌شود. برای بازیابی، کلید اصلی را از ذخیره امن برگردانید. از دست رفتن دائمی کلید رمزنگاری، بازیابی نسخه رمز‌شده را ناممکن می‌کند. برای تغییر کلید، بازپیچی کنترل‌شده ciphertextها با کلید اصلی یا صدور دوباره رمزها در یک دیتابیس بازیابی‌شده ضروری است. تغییر کلید را در محیط جداگانه آزمایش کنید.
+
+## پشتیبان‌گیری و بازگردانی
 
 ```sh
 umask 077
@@ -46,42 +106,44 @@ backup_name="queue-$(date -u +%Y%m%dT%H%M%SZ).db"
 docker compose exec -T queue i2p-queue backup "/data/$backup_name"
 docker compose cp "queue:/data/$backup_name" "backups/$backup_name"
 chmod 600 "backups/$backup_name"
-sqlite3 "backups/$backup_name" 'PRAGMA integrity_check;'   # Expect: ok
+sqlite3 "backups/$backup_name" 'PRAGMA integrity_check;'
 ```
 
-Copy the verified file to protected off-host storage before removing the extra copy in the data volume. Keep database and environment backups out of Git and release artifacts. Prefer versioned backups and periodically perform a restore against an isolated Compose project and test origin.
+نتیجه باید `ok` باشد. نسخه را روی ذخیره حفاظت‌شده خارج از میزبان نگه دارید و پس از تأیید، فایل اضافی را از volume حذف کنید. برای بازگردانی، ابتدا از وضعیت فعلی نسخه بگیرید. فایل تأییدشده را به `backups/verified.db` منتقل کنید و کلیدهای همان دیتابیس را در `.env` قرار دهید.
 
-## Restore a backup
+```sh
+docker compose stop queue
+docker compose cp backups/verified.db queue:/data/.restore.db
+queue_container=$(docker compose ps -aq queue)
+queue_volume=$(docker inspect "$queue_container" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+queue_image=$(docker inspect "$queue_container" --format '{{.Config.Image}}')
+test -n "$queue_volume" && test -n "$queue_image"
+docker run --rm --user 0:0 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
+  -v "$queue_volume:/data" --entrypoint sh "$queue_image" -ec '
+    test -s /data/.restore.db
+    chown 10001:10001 /data/.restore.db
+    chmod 600 /data/.restore.db
+    rm -f /data/queue.db-wal /data/queue.db-shm
+    mv /data/.restore.db /data/queue.db
+  '
+docker compose run --rm --no-deps queue revoke-access
+docker compose up -d --wait
+```
 
-1. Choose the matching prior backup and look up its stable lookup key. Check it with SQLite `PRAGMA integrity_check` and record the pinned image reference used when it was made. Before replacing the current database, take a fresh backup if it is readable.
-2. Keep the service stopped and stage the verified file in the existing volume. The following commands reuse the same project and volume.
+نشست‌ها و دعوت‌های نسخه پشتیبان دوباره معتبر نمی‌شوند. اگر رمزها پس از ثبت نسخه پشتیبان عوض شده بودند، پیش از اشتراک‌گذاری دوباره آن‌ها را بازبینی و در صورت نیاز تغییر دهید. داوطلبان برنامه را با شماره‌ها و وضعیت بازیابی‌شده بررسی کنند.
 
-   ```sh
-   docker compose stop queue
-   docker compose cp backups/verified.db queue:/data/.restore.db
-   queue_container=$(docker compose ps -aq queue)
-   queue_volume=$(docker inspect "$queue_container" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
-   test -n "$queue_volume"
-   queue_image=$(docker inspect "$queue_container" --format '{{.Config.Image}}')
-   docker run --rm --user 0:0 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
-     -v "$queue_volume:/data" --entrypoint sh "$queue_image" -ec '
-       test -s /data/.restore.db
-       chown 10001:10001 /data/.restore.db
-       chmod 600 /data/.restore.db
-       rm -f /data/queue.db-wal /data/queue.db-shm
-       mv /data/.restore.db /data/queue.db
-     '
-   docker compose run --rm --no-deps queue revoke-sessions
-   docker compose up -d --wait
-   ```
+### بازگشت به نسخه پیشین
 
-3. Confirm counts, faculty activity and logins. Review whether credentials changed after the restored backup and rotate any credentials that need to remain revoked. Resume live calls once the operator verifies the restored state.
+از bundle، فایل Compose و digest قبلی استفاده کنید. در بازگشت از schema 2 به `v1.0.0` حتماً نسخه پشتیبان پیش از migration را برگردانید و در فرمان بالا برای آن image از `revoke-sessions` استفاده کنید. بازگردانی شمارنده‌ها را به زمان همان نسخه پشتیبان برمی‌گرداند. پس از health check، ورود و یک فراخوان آزمایشی را بررسی کنید.
 
-## Upgrade and rollback
+### تغییر رمز مدیر
 
-- Before upgrade, save the current digest, matching deployment bundle, configured proxy and a verified online backup. Keep the database backed up away from the Docker volume.
-- Set `QUEUE_IMAGE` to the new release digest printed in that release and preserve the existing project name and key. Run `docker compose pull` and `docker compose up -d --wait`. Test UI paths, session behavior and a staging call.
-- For rollback, select the previous digest and matching Compose file. If the schema changed, use the backup taken before the upgrade and the restore procedure above while the app is stopped. Restoring an older backup also rolls back the queue changes after that snapshot. For a compatible schema, keep the current database. Verify health and state before reopening the panels.
-- To check anonymous download on a separate system, run `docker --config "$(mktemp -d)" pull ghcr.io/metasina3/i2p-queue:v1.0.0`. Use the release digest for reproducible restores.
+مقادیر تازه را موقتاً در `.env` بگذارید و اجرا کنید.
 
-The server is designed for one writable instance with local persistent storage. Open the QA gallery linked from the [release notes](https://github.com/metasina3/i2p-queue/releases) for the independent acceptance plan.
+```sh
+docker compose stop queue
+docker compose run --rm --no-deps queue rotate-admin
+docker compose up -d --wait
+```
+
+ورود مدیران قبلی پایان می‌یابد. پس از تأیید ورود تازه، متغیرهای موقت را خالی کنید و کانتینر را دوباره ایجاد کنید.

@@ -207,12 +207,23 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         expect((await readBoard(fullHD)).status.width).toBeLessThan(80)
         await capture(fullHD, 'tv-board-11-1080')
         await capture(ultraHD, 'tv-board-11-4k')
+        const mobile = await context.newPage()
+        await mobile.setViewportSize({ width: 390, height: 844 })
+        await mobile.emulateMedia({ colorScheme: 'dark' })
+        await mobile.goto('./')
+        await expect(mobile.locator('.ticket')).toHaveCount(11)
+        await mobile.evaluate(() => document.fonts.ready)
+        expect(await mobile.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+        await capture(mobile, 'tv-board-11-mobile')
+        await mobile.close()
+
         await fullHD.setViewportSize({ width: 900, height: 1380 })
         expect(await assertBoard(fullHD, 11)).not.toEqual([4, 4, 3])
         await fullHD.setViewportSize(sizes[0])
         expect(await assertBoard(fullHD, 11)).toEqual([4, 4, 3])
       }
       if ([1, 6, 10, 12, 16].includes(count)) await capture(fullHD, `tv-board-${count}-1080`)
+      if (count === 16) await capture(ultraHD, 'tv-board-16-4k')
     }
 
     for (const position of [16, 15, 14, 13, 12]) await setEnabled(fixtures.get(position)!, false)

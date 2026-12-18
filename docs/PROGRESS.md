@@ -94,3 +94,9 @@
 - Added authenticated, no-store PDF and XLSX downloads. Each request verifies the current administrator password and live session. Argon2id remains the password verifier. Current credentials are decrypted only for explicit reveal or download and the operation is audited without recording secret values.
 - XLSX has a right-to-left worksheet and explicit text cells. PDF embeds OFL-licensed Vazirmatn 33.003 with Persian shaping and repeats the headers on later pages. Unsupported glyphs are represented by code point in the PDF, with the original value retained in XLSX.
 - Go export tests passed authorization, reauthentication, attachment signatures, literal handling of a formula-like string, RTL workbook view, legacy markers and successful export audit. The Chromium TV geometry matrix passed all 16 roster counts at 1080p and 4K. Full access, download and proxy verification continues.
+
+## Deployment handoff and recovery
+
+- Rewrote the Persian operations guide with pinned Compose install, Caddy/Nginx, runtime settings, operator controls, both key backups, hash-only migration, restore and rollback. New backups restored to this revision use `revoke-access` to discard both restored sessions and QR invites.
+- Added repeatable proxy verification using fresh containers and disposable local TLS. Compose verification now exercises the access flows at all three base paths. Nginx sample access logs omit query strings. The source Compose config requires an explicit image pin, which the deployment workflow supplies.
+- The Cloud Docker daemon needed a build-only CA bundle. Its storage also filled during repeated builds, so task build cache was cleared. The production Dockerfile now caches Go dependencies and compilation without storing them in build layers. The production image contains the binary, static web build, artwork and font licenses.

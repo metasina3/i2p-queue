@@ -32,3 +32,5 @@ test-results/
 
 # Local branded deployment assets
 /branding/
+
+.proxy-qa.*/

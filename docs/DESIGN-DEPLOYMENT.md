@@ -23,6 +23,7 @@ I2P Queue از تابلوهای راهنمای دانشگاه الهام می‌
 | `HOST_PORT` و `HOST_BIND_ADDRESS` | انتشار روی میزبان، پیش‌فرض 8080 و 127.0.0.1 |
 | `ADMIN_USERNAME` و `ADMIN_PASSWORD` | اعتبارنامه اولیه در دیتابیس تازه و بازیابی صریح مدیر |
 | `STAFF_LOOKUP_KEY` | کلید base64 با ۳۲ بایت تصادفی، ثابت در ارتقا و بازیابی |
+| `FACULTY_PASSWORD_ENCRYPTION_KEY` | کلید base64 با ۳۲ بایت تصادفی مستقل برای رمزگذاری رمزهای دانشکده |
 | `TRUST_PROXY_CIDRS` | آدرس‌های پراکسی مستقیم مجاز برای ارسال `X-Real-IP` |
 | `ALLOW_INSECURE_HTTP` | استثنای صریح برای آزمون محلی روی loopback |
 

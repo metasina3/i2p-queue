@@ -56,6 +56,17 @@ func run(args []string) error {
 	if len(args) == 1 && args[0] == "rotate-admin" {
 		return s.rotateAdmin(ctx, os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD"))
 	}
+	if len(args) == 1 && args[0] == "revoke-access" {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(ctx, "DELETE FROM faculty_invites; DELETE FROM sessions"); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
 	if len(args) == 1 && args[0] == "revoke-sessions" {
 		_, err := s.db.ExecContext(ctx, "DELETE FROM sessions")
 		return err
@@ -77,7 +88,7 @@ func run(args []string) error {
 		return syncPath(filepath.Dir(dest))
 	}
 	if len(args) != 0 {
-		return errors.New("usage: i2p-queue [healthcheck | rotate-admin | revoke-sessions | backup DESTINATION]")
+		return errors.New("usage: i2p-queue [healthcheck | rotate-admin | revoke-sessions | revoke-access | backup DESTINATION]")
 	}
 	a, err := newServer(c, s)
 	if err != nil {

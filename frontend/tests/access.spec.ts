@@ -64,18 +64,22 @@ test('faculty access, session revocation, downloads and staff installation', asy
     await downloadedQR.delete()
 
     const connections: string[] = []
+    const sockets: string[] = []
+    phone.on('websocket', socket => sockets.push(socket.url()))
     phone.on('request', req => connections.push(req.url()))
     await phone.goto(link)
     await expect(phone.getByRole('heading', { name: facultyName })).toBeVisible()
     expect(new URL(phone.url()).hash).toBe('')
     expect(connections.every(url => !url.includes('#') && !url.includes(password))).toBe(true)
     expect(connections.some(url => url.endsWith('/api/auth/staff/invite'))).toBe(true)
+    const secure = new URL(baseURL!).protocol === 'https:'
+    const cookie = (await mobile.cookies()).find(value => value.name === 'i2p_queue_session')
+    expect(cookie).toMatchObject({ secure, httpOnly: true, sameSite: 'Strict' })
+    expect(sockets.some(value => value.startsWith(secure ? 'wss:' : 'ws:'))).toBe(true)
     await expect(phone.getByRole('heading', { name: 'افزودن به صفحه اصلی' })).toBeVisible()
     await expect(phone.getByText(/در Safari/)).toBeVisible()
-    if (new URL(baseURL!).protocol === 'http:' || process.env.TEST_ALLOW_SELF_SIGNED !== 'true') {
-      await expect.poll(() => phone.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.scope)).toBe(origin + expectedPath)
-      expect(await phone.evaluate(() => caches.keys())).toEqual([])
-    }
+    await expect.poll(() => phone.evaluate(async () => (await navigator.serviceWorker.getRegistration(location.href))?.scope)).toBe(origin + expectedPath)
+    expect(await phone.evaluate(() => caches.keys())).toEqual([])
     const manifest = await mobile.request.get('staff.webmanifest')
     expect(await manifest.json()).toMatchObject({ start_url: expectedPath, scope: expectedPath, display: 'standalone' })
     await screenshot(phone, 'staff-install-mobile')
