@@ -73,3 +73,10 @@
 - Received approval to commit the original I2P, University of Urmia and Science & Technology Campus logo images in the public repository. Added the three WebP assets and recorded the new requirements in [NEXT-REVISION.md](NEXT-REVISION.md).
 - Owner rejected dark TV styling and requested bright TV branding, direct QR access, staff password reveal, live session administration, PWA installation guidance, and PDF/XLSX exports.
 - Status: requirements and assets only; application integration, tests, screenshots and a new release remain pending. The previous visual revision is not accepted. No claim of production deployment.
+
+## Light theme and bundled branding
+
+- Resumed open PR #1 at `aae475d`. The selected workspace contained no earlier checkout, stash or unfinished project files.
+- Applied the owner-approved Unslop direction of formal Persian university signage. Replaced the dark field and boxed header with a light neutral field, a geometrically centered title, authentic marks and a thin orange border on white cards. The digits and corner connection signal retain semantic colors. The tested adaptive layout and motion behavior carry forward.
+- The image now includes the approved WebP files and the TV serves all three through the configured base path. Removed the earlier optional PNG mount and download instructions.
+- TypeScript and production asset build passed. Extended the Chromium matrix to assert logo loading, title geometry and forced light color scheme. Browser evidence, secure access, sessions, exports, installation and deployment verification are pending.

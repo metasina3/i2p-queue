@@ -36,11 +36,6 @@ function fitGrid(count: number, { width, height, gap }: BoardSize) {
   } as CSSProperties
 }
 
-const marks = [
-  { key: 'event', alt: 'نشان جشنواره ایده تا محصول' },
-  { key: 'university', alt: 'نشان دانشگاه ارومیه' },
-].filter(({ key }) => document.querySelector<HTMLMetaElement>(`meta[name="${key}-logo"]`)?.content === 'true')
-
 function Ticket({ faculty, pulse, size, count, fontsReady }: {
   faculty: PublicFaculty
   pulse: number | undefined
@@ -110,13 +105,12 @@ export function TV() {
 
   return <main className="tv">
     <header className="tv-header">
-      <div className="tv-title">
-        <h1>نوبت ارائه</h1>
-        <p>جشنواره ایده تا محصول <span aria-hidden="true">·</span> دانشگاه ارومیه</p>
+      <img className="tv-event-mark" alt="نشان جشنواره ایده تا محصول" src={url('branding/i2p.webp')} />
+      <h1>ایده تا محصول</h1>
+      <div className="tv-partner-marks">
+        <img alt="نشان دانشگاه ارومیه" src={url('branding/university.webp')} />
+        <img alt="نشان پردیس علم و فناوری" src={url('branding/campus.webp')} />
       </div>
-      {marks.length > 0 && <div className="tv-marks">
-        {marks.map(({ key, alt }) => <img key={key} alt={alt} src={url(`branding/${key}.png`)} />)}
-      </div>}
     </header>
     <div className="tv-board" ref={board}>
       {faculties.length > 0

@@ -15,3 +15,6 @@ frontend/*
 !frontend/index.html
 !frontend/src/
 !frontend/src/**
+!assets/
+!assets/branding/
+!assets/branding/*.webp

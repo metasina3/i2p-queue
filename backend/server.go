@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
-	"image/png"
 	"io"
 	"log/slog"
 	"net"
@@ -29,7 +28,6 @@ type server struct {
 	api         *http.ServeMux
 	assets      http.Handler
 	page        []byte
-	logos       map[string][]byte
 	hub         hub
 	limiter     loginLimiter
 	socketSlots chan struct{}
@@ -40,28 +38,6 @@ func newServer(c config, s *store) (*server, error) {
 		config: c, store: s, api: http.NewServeMux(), socketSlots: make(chan struct{}, 128),
 		assets: http.FileServer(http.Dir(filepath.Join(c.webDir, "assets"))),
 		hub:    hub{listeners: make(map[chan struct{}]struct{})},
-		logos:  make(map[string][]byte),
-	}
-	if c.brandingDir != "" {
-		for _, name := range []string{"event.png", "university.png"} {
-			file, err := os.Open(filepath.Join(c.brandingDir, name))
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			image, err := io.ReadAll(io.LimitReader(file, 512*1024+1))
-			file.Close()
-			if err != nil {
-				return nil, err
-			}
-			dims, err := png.DecodeConfig(bytes.NewReader(image))
-			if err != nil || len(image) > 512*1024 || dims.Width > 1600 || dims.Height > 1600 {
-				return nil, errors.New("invalid or oversized branding PNG")
-			}
-			a.logos[name] = image
-		}
 	}
 	index, err := os.ReadFile(filepath.Join(c.webDir, "index.html"))
 	if err != nil {
@@ -72,9 +48,7 @@ func newServer(c config, s *store) (*server, error) {
 		return nil, err
 	}
 	var page bytes.Buffer
-	err = t.Execute(&page, map[string]any{
-		"Root": c.prefix + "/", "EventLogo": a.logos["event.png"] != nil, "UniversityLogo": a.logos["university.png"] != nil,
-	})
+	err = t.Execute(&page, map[string]string{"Root": c.prefix + "/"})
 	if err != nil {
 		return nil, err
 	}
@@ -148,12 +122,14 @@ func (a *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		http.StripPrefix(a.prefix+"/assets", a.assets).ServeHTTP(w, r)
 	case strings.HasPrefix(path, "/branding/") && (r.Method == "GET" || r.Method == "HEAD"):
-		if image := a.logos[strings.TrimPrefix(path, "/branding/")]; image != nil {
-			w.Header().Set("Content-Type", "image/png")
-			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(image))
-			return
+		name := strings.TrimPrefix(path, "/branding/")
+		switch name {
+		case "i2p.webp", "university.webp", "campus.webp":
+			w.Header().Set("Content-Type", "image/webp")
+			http.ServeFile(w, r, filepath.Join(a.brandingDir, name))
+		default:
+			http.NotFound(w, r)
 		}
-		http.NotFound(w, r)
 	case (path == "/" || path == "/staff" || path == "/admin") && (r.Method == "GET" || r.Method == "HEAD"):
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' "+wsOrigin(a.origin)+"; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

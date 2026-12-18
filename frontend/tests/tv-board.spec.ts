@@ -91,19 +91,10 @@ async function assertBoard(page: Page, count: number) {
 }
 
 async function capture(page: Page, name: string) {
-  for (const [path, publicSample] of [
-    [process.env.TEST_TV_PRIVATE_SHOTS, false],
-    [process.env.TEST_TV_PUBLIC_SHOTS, true],
-  ] as const) {
-    if (!path) continue
-    await mkdir(path, { recursive: true })
-    const { board, viewport } = await readBoard(page)
-    const y = Math.floor(board.y)
-    // The public evidence starts below the official marks. The separate review
-    // captures show the complete application in the same live browser session.
-    const clip = publicSample ? { x: 0, y, width: viewport.width, height: viewport.height - y } : undefined
-    await page.screenshot({ path: join(path, `${name}.png`), clip, animations: 'disabled' })
-  }
+  const path = process.env.TEST_TV_SHOTS
+  if (!path) return
+  await mkdir(path, { recursive: true })
+  await page.screenshot({ path: join(path, `${name}.png`), animations: 'disabled' })
 }
 
 test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwright, browser, baseURL }, testInfo) => {
@@ -179,18 +170,26 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     const displays = await Promise.all(sizes.map(async viewport => {
       const page = await context.newPage()
       await page.setViewportSize(viewport)
+      await page.emulateMedia({ colorScheme: 'dark' })
       await page.goto('./')
       await page.evaluate(() => document.fonts.ready)
       await expect(page.getByRole('status')).toHaveClass('tv-status live')
       expect(await page.evaluate(() => document.fonts.check('16px "Vazirmatn Variable"', 'دانشکده'))).toBe(true)
-      if (process.env.TEST_TV_BRANDING || process.env.TEST_TV_PRIVATE_SHOTS) {
-        const logos = page.locator('.tv-marks img')
-        await expect(logos).toHaveCount(2)
-        await expect.poll(() => logos.evaluateAll(images => images.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([512, 77])
-        expect(await logos.evaluateAll(images => images.map(img => new URL((img as HTMLImageElement).src).pathname))).toEqual(
-          ['branding/event.png', 'branding/university.png'].map(file => new URL(file, baseURL!).pathname),
-        )
-      }
+      await expect(page.getByRole('heading', { name: 'ایده تا محصول', exact: true })).toBeVisible()
+      const logos = page.locator('.tv-header img')
+      await expect(logos).toHaveCount(3)
+      await expect.poll(() => logos.evaluateAll(images => images.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([1088, 232, 350])
+      expect(await logos.evaluateAll(images => images.map(img => new URL((img as HTMLImageElement).src).pathname))).toEqual(
+        ['branding/i2p.webp', 'branding/university.webp', 'branding/campus.webp'].map(file => new URL(file, baseURL!).pathname),
+      )
+      expect(await page.locator('.tv-header').evaluate(header => {
+        const title = header.querySelector('h1')!.getBoundingClientRect()
+        const partners = header.querySelector('.tv-partner-marks')!.getBoundingClientRect()
+        const event = header.querySelector('.tv-event-mark')!.getBoundingClientRect()
+        return partners.right < title.left && event.left > title.right &&
+          Math.abs((title.left + title.right) / 2 - innerWidth / 2) < 1 &&
+          getComputedStyle(document.documentElement).colorScheme === 'light'
+      })).toBe(true)
       return page
     }))
     const [fullHD, ultraHD] = displays

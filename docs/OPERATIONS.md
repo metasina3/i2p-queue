@@ -13,22 +13,7 @@ The same image runs on any valid origin, prefix and ports. Accept traffic only a
 
 ### Approved logos
 
-Use both official PNGs for visual acceptance. The operator can obtain them from the private review workspace or prepare a local copy with the repository script and Inkscape. The script checks the exact source digests and rasterizes the festival SVG while preserving its original colors and transparency. [Private branding download](https://6ccb7f43b52c8191b2d2ac3e24513316--3000--preview.chatgpt.site/review/)
-
-```sh
-deploy/prepare-branding.sh /srv/i2p-queue/branding
-```
-
-- `event.png` comes from the same official image used by the festival site's header. [Festival logo source](https://i2p.urmia.ac.ir/event-logo.svg)
-- `university.png` is the mark used in the university site's header. [University logo source](https://urmia.ac.ir/assets/6ed3019a/images/logo.png)
-
-Place both approved files in a directory that UID 10001 can traverse and read, set `BRANDING_HOST_DIR` to that directory in `.env` and use both Compose files.
-
-```sh
-docker compose -f compose.yaml -f deploy/compose.branding.yaml up -d --wait
-```
-
-Each PNG can be up to 512 KiB and 1600 × 1600. Use the same Compose files on subsequent operations to preserve the mount. The application reads these files at startup and serves them under its configured path from the same origin. Check that the festival's orange mark and the university's blue mark appear in the TV header. The repository and images carry the setup procedure. The assets are kept separately because their public redistribution rights have not been established.
+The image bundles all three owner-approved marks from `assets/branding/`. The TV loads them automatically from the same origin and configured base path.
 
 ## Run the event
 

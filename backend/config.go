@@ -51,7 +51,7 @@ func runtimeConfig() (config, error) {
 	c := config{
 		origin: os.Getenv("PUBLIC_ORIGIN"), port: envDefault("APP_PORT", "8080"),
 		dbPath: envDefault("DB_PATH", "data/queue.db"), webDir: envDefault("WEB_DIR", "frontend/dist"),
-		brandingDir: os.Getenv("BRANDING_DIR"),
+		brandingDir: envDefault("BRANDING_DIR", "assets/branding"),
 	}
 	base := envDefault("BASE_PATH", "/queue")
 	if base != "/" {

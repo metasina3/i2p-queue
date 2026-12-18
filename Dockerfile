@@ -22,7 +22,8 @@ COPY --from=backend --chown=10001:10001 --chmod=0700 /out/data /data
 COPY --from=backend /out/i2p-queue /usr/local/bin/i2p-queue
 COPY --from=web /src/dist /app/web
 COPY --from=web /src/node_modules/@fontsource-variable/vazirmatn/LICENSE /app/licenses/vazirmatn.txt
-ENV WEB_DIR=/app/web DB_PATH=/data/queue.db BRANDING_DIR=/branding
+COPY assets/branding/*.webp /app/branding/
+ENV WEB_DIR=/app/web DB_PATH=/data/queue.db BRANDING_DIR=/app/branding
 USER 10001:10001
 VOLUME ["/data"]
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --start-interval=2s CMD ["i2p-queue", "healthcheck"]

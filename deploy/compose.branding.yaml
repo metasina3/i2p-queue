@@ -1,4 +1,0 @@
-services:
-  queue:
-    volumes:
-      - "${BRANDING_HOST_DIR:?Set BRANDING_HOST_DIR in .env}:/branding:ro"

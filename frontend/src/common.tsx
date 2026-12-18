@@ -4,12 +4,9 @@ import { actionLabel, numberText, statusLabel, url, type Action, type Faculty, t
 import type { Commands, Live } from './live'
 
 export function Brand() {
-  const eventLogo = document.querySelector<HTMLMetaElement>('meta[name="event-logo"]')?.content === 'true'
-  const universityLogo = document.querySelector<HTMLMetaElement>('meta[name="university-logo"]')?.content === 'true'
   return <div className="brand">
-    {eventLogo ? <img className="brand-mark" alt="جشنواره ایده تا محصول" src={url('branding/event.png')} /> : <bdi className="brand-mark" dir="ltr">I2P</bdi>}
+    <img className="brand-mark" alt="نشان جشنواره ایده تا محصول" src={url('branding/i2p.webp')} />
     <div><strong>ایده تا محصول</strong><small>دانشگاه ارومیه</small></div>
-    {universityLogo && <img className="brand-mark" alt="نشان دانشگاه ارومیه" src={url('branding/university.png')} />}
   </div>
 }
 

@@ -119,7 +119,7 @@ jobs:
           bundle="$RUNNER_TEMP/i2p-queue-deploy-$GITHUB_REF_NAME"
           mkdir -p "$bundle/deploy" "$bundle/docs"
           cp compose.yaml .env.example "$bundle/"
-          cp deploy/Caddyfile deploy/nginx.conf deploy/i2p-queue-proxy.inc deploy/compose.branding.yaml deploy/prepare-branding.sh "$bundle/deploy/"
+          cp deploy/Caddyfile deploy/nginx.conf deploy/i2p-queue-proxy.inc "$bundle/deploy/"
           cp docs/OPERATIONS.md "$bundle/docs/"
           image="ghcr.io/$GITHUB_REPOSITORY@$IMAGE_DIGEST"
           sed -i "s|^QUEUE_IMAGE=.*|QUEUE_IMAGE=$image|" "$bundle/.env.example"

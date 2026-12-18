@@ -1,9 +1,9 @@
 .tv {
-  --tv-field: #141a23;
-  --tv-paper: #f5f1e8;
-  --tv-muted: #bbc3cd;
-  --tv-accent: #d59259;
-  --tv-line: #343e4a;
+  --tv-field: #f7f6f3;
+  --tv-ink: #202834;
+  --tv-muted: #4d5965;
+  --tv-accent: #d08250;
+  --tv-line: #dedbd5;
   --tv-edge: clamp(16px, 3.333vw, 128px);
   --tv-gap: clamp(8px, 1.48vmin, 48px);
   --tv-scale: clamp(12px, 1.48vmin, 48px);
@@ -14,63 +14,43 @@
   block-size: 100svh;
   padding: clamp(16px, 3.33vh, 96px) var(--tv-edge) var(--tv-status-space);
   background: var(--tv-field);
-  color: var(--tv-paper);
+  color: var(--tv-ink);
   font-variant-numeric: tabular-nums;
 }
 
 .tv-header {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
   align-items: center;
   gap: var(--tv-gap);
   padding-block-end: var(--tv-scale);
   border-block-end: 1px solid var(--tv-line);
 }
 
-.tv-title {
-  padding-inline-start: var(--tv-scale);
-  border-inline-start: clamp(3px, 0.37vmin, 10px) solid var(--tv-accent);
-}
-
-.tv-title h1 {
-  font-size: clamp(24px, 5.56vmin, 144px);
-  line-height: 1.25;
+.tv-header h1 {
+  font-size: clamp(18px, 4.8vmin, 104px);
+  line-height: 1.35;
   font-weight: 600;
+  text-align: center;
 }
 
-.tv-title p {
-  margin-block-start: clamp(4px, 0.74vmin, 16px);
-  color: var(--tv-muted);
-  font-size: clamp(13px, 2.04vmin, 56px);
-  line-height: 1.45;
-}
-
-.tv-title span {
-  margin-inline: 0.18em;
-  color: var(--tv-accent);
-}
-
-.tv-marks {
-  display: flex;
-  align-items: center;
-  flex: none;
-  padding: clamp(8px, 0.92vmin, 24px) var(--tv-scale);
-  border-radius: clamp(4px, 0.55vmin, 14px);
-  background: var(--tv-paper);
-}
-
-.tv-marks img {
+.tv-header img {
   display: block;
-  inline-size: clamp(36px, 6.67vmin, 176px);
-  block-size: clamp(36px, 6.3vmin, 164px);
+  inline-size: clamp(28px, 6.67vmin, 144px);
+  block-size: clamp(32px, 6.67vmin, 144px);
   object-fit: contain;
 }
 
-.tv-marks img + img {
-  margin-inline-start: var(--tv-scale);
-  padding-inline-start: var(--tv-scale);
-  inline-size: calc(clamp(36px, 6.67vmin, 176px) + var(--tv-scale));
-  border-inline-start: 1px solid #d5cec2;
+.tv-header .tv-event-mark {
+  inline-size: clamp(44px, 10.37vmin, 224px);
+}
+
+.tv-partner-marks {
+  display: flex;
+  direction: ltr;
+  align-items: center;
+  justify-self: end;
+  gap: clamp(4px, 1.48vmin, 32px);
 }
 
 .tv-board {
@@ -95,10 +75,7 @@
 }
 
 .tv .ticket {
-  --tile-surface: #202630;
-  --tile-edge: #424a55;
-  --tile-state: #a4afbd;
-  --tile-number: #c3cad4;
+  --tile-number: #515c66;
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) minmax(0, 1.85fr);
@@ -107,26 +84,19 @@
   min-inline-size: 0;
   container-type: size;
   padding: var(--tv-scale);
-  border: 1px solid var(--tile-edge);
-  border-inline-start: clamp(3px, 0.38vmin, 12px) solid var(--tile-state);
+  border: clamp(1px, 0.1vmin, 2px) solid var(--tv-accent);
   border-radius: clamp(4px, 0.74vmin, 20px);
-  background: var(--tile-surface);
-  color: var(--tv-paper);
+  background: #fff;
+  color: var(--tv-ink);
   text-align: center;
 }
 
 .tv .ticket.state-called {
-  --tile-surface: #32252a;
-  --tile-edge: #69474b;
-  --tile-state: #c58279;
-  --tile-number: #efb6a9;
+  --tile-number: #963f35;
 }
 
 .tv .ticket.state-presenting {
-  --tile-surface: #1d312d;
-  --tile-edge: #3e6153;
-  --tile-state: #83aa95;
-  --tile-number: #b6d6c1;
+  --tile-number: #28614e;
 }
 
 .tv-name,
@@ -164,8 +134,7 @@
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 clamp(3px, 0.56vmin, 14px) #efb6a9;
-  background: rgb(239 182 169 / 12%);
+  background: rgb(150 63 53 / 8%);
   animation: tv-call-pulse 5.2s ease-in-out both;
 }
 
@@ -193,7 +162,7 @@
   gap: 0.5em;
   padding: 0.33em 0.55em;
   border-radius: 0.4em;
-  background: #222b35;
+  background: #eeece8;
   color: var(--tv-muted);
   font-size: clamp(14px, 1.67vmin, 42px);
   line-height: 1.35;
@@ -205,13 +174,13 @@
 }
 
 .tv-status.live {
-  background: #21332d;
-  color: #b6d6c1;
+  background: #e4ede8;
+  color: #28614e;
 }
 
 .tv-status.offline {
-  background: #39282d;
-  color: #f5c1b6;
+  background: #f6e8e4;
+  color: #963f35;
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
