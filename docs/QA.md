@@ -2,7 +2,34 @@
 
 Playwright drove Chromium against the running Go application and a fresh SQLite database. The test creates synthetic faculty records and verifies browser traffic, layout and visible state. Captures contain neither submitted passwords nor session data. The screenshots are lossless WebP at their captured device sizes.
 
-## Screenshot gallery
+## Redesigned TV board
+
+Playwright drove the running application through the real admin HTTP API and public WebSocket. The browser displayed each active roster size from 1 through 16 at 1920 × 1080 and 3840 × 2160. It checked the card bounds, equal tile size, centering of each row, and separation of the text and numerals. Eleven cards formed 4–4–3 at both TV resolutions. The same browser tab reflowed at 900 × 1380 and returned to 4–4–3 when resized back. It also reflowed when a faculty was added and when five were disabled.
+
+The live roster includes long Persian titles and multi-digit queue numbers. A separate rendering test supplies the maximum nine-digit format and an 80-character title to the real browser through an intercepted WebSocket. A fresh call runs a 5.2-second pulse in the default motion setting. The reduced-motion browser displays the new number and called state immediately. The disconnect test keeps the last board on screen, shows a message at the bottom right and then applies a newer snapshot after reconnect.
+
+### TV review gallery
+
+The images below are real Chromium captures cropped below the official marks. The viewport column gives the full browser resolution before cropping. The complete captures with both authentic logos and the local deployment PNGs are available on the owner-only review workspace. The university site reserves its rights, and public redistribution rights for the festival mark could not be verified. [Private branded review](https://6ccb7f43b52c8191b2d2ac3e24513316--3000--preview.chatgpt.site/review/)
+
+| Screen | Source viewport | What it shows |
+| --- | --- | --- |
+| [11 faculties, Full HD](screenshots/tv-board-11-1080.webp) | 1920 × 1080 | Equal 4–4–3 panels, a centered final row and a long title |
+| [11 faculties, 4K](screenshots/tv-board-11-4k.webp) | 3840 × 2160 | The same arrangement at native 4K |
+| [1 faculty](screenshots/tv-board-1-1080.webp) | 1920 × 1080 | One centered panel with a large call number |
+| [6 faculties](screenshots/tv-board-6-1080.webp) | 1920 × 1080 | The board adapts to a smaller roster |
+| [10 faculties](screenshots/tv-board-10-1080.webp) | 1920 × 1080 | Two complete rows and a centered pair |
+| [12 faculties](screenshots/tv-board-12-1080.webp) | 1920 × 1080 | Three full rows of equal tiles |
+| [16 faculties](screenshots/tv-board-16-1080.webp) | 1920 × 1080 | The tested maximum roster with every tile visible |
+| [Disconnected at Full HD](screenshots/tv-board-offline-11-1080.webp) | 1920 × 1080 | Eleven retained panels and a compact disconnect message |
+| [Disconnected at 4K](screenshots/tv-board-offline-11-4k.webp) | 3840 × 2160 | The same corner treatment at 4K |
+| [Reconnected at Full HD](screenshots/tv-board-reconnected-10-1080.webp) | 1920 × 1080 | The later number and roster replace cached state |
+
+The existing browser lifecycle and restart suite passed at the default, nested and root runtime paths against the candidate image. The default configuration also passed the online SQLite backup and restore check and the TV matrix. Go vet, race tests and the TypeScript production build passed. Both proxy examples passed the lifecycle and TV checks over HTTPS/WSS with local test certificates. Measured numeral contrast against the card surfaces is 8.32:1 for called, 8.75:1 for presenting and 9.21:1 for idle.
+
+For a branded test instance with a disposable database, run `tv-board.spec.ts` with `TEST_TV_BRANDING=1`. Set `TEST_TV_PRIVATE_SHOTS` and `TEST_TV_PUBLIC_SHOTS` to absolute output directories to capture complete frames and crop-safe evidence respectively. The normal image verification script also runs the TV suite against the default URL prefix.
+
+## v1.0.0 screenshot gallery
 
 | Screen | Viewport | What it shows |
 | --- | --- | --- |
@@ -38,7 +65,7 @@ deploy/verify-image.sh i2p-queue:qa
 
 The test uses disposable containers and databases. Set `TEST_SCREENSHOTS` to an absolute output directory to write PNG captures, or set `CHROMIUM_PATH` to use an installed Chromium. For a fresh staging instance, `TEST_ORIGIN`, `TEST_BASE`, `TEST_ADMIN_USERNAME` and `TEST_ADMIN_PASSWORD` can point the suite to that instance. The lifecycle test creates and changes records, so give it a disposable database.
 
-## Release results
+## v1.0.0 release results
 
 | Check | Result |
 | --- | --- |
@@ -53,11 +80,11 @@ The test uses disposable containers and databases. Set `TEST_SCREENSHOTS` to an 
 
 [GitHub Actions release run](https://github.com/metasina3/i2p-queue/actions/runs/50349078736) · [GitHub Release](https://github.com/metasina3/i2p-queue/releases/tag/v1.0.0)
 
-## Accelerated load and recovery
+## v1.0.0 accelerated load and recovery
 
 Two runs each applied 480 changes in 40 rounds through six independently authenticated secretary sessions. Each round called and presented a number in every faculty. Chromium kept the TV open and reconciled four planned browser disconnections per run. Both runs ended at number 40 for all six faculties. Each run was about three minutes. Connected batches of 12 HTTP mutations reached the TV in 102–250 ms at the 95th percentile and within 537 ms in both runs. The backend's peak sampled RSS was about 81 MiB on the second run. The event-length shift on the actual staging network remains part of independent acceptance.
 
-## Verified behavior
+## v1.0.0 baseline verification
 
 - Backend tests cover one winner for concurrent requests at the same revision, stored replay outcomes, queue transitions and undo, access isolation, duplicate passwords, credential revocation, restart and backup recovery.
 - Browser tests cover logins, direct URLs, refresh, locally hosted font and bundled assets, runtime cookie scope, Origin enforcement, queue transitions and history, faculty creation and editing, password rotation and deactivation, and reset confirmation.

@@ -3,32 +3,11 @@ import './styles.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
-import { api, ApiError, errorMessage, numberText, statusLabel, url, type Action, type Faculty, type PublicFaculty, type Role } from './api'
-import { Brand, ConfirmQueue, Connection, Counter, Feedback, Header, QueueControls } from './common'
+import { api, ApiError, errorMessage, url, type Action, type Faculty, type Role } from './api'
+import { ConfirmQueue, Connection, Counter, Feedback, Header, QueueControls } from './common'
 import { useCommand, useLive } from './live'
 import { Admin } from './admin'
-
-function TV() {
-  const { faculties, link, pulse, received } = useLive<PublicFaculty>()
-  const size = faculties.length <= 2 ? 'few' : faculties.length <= 6 ? 'medium' : 'many'
-  return <main className="tv">
-    <header className="tv-header">
-      <Brand />
-      <h1>نوبت ارائه</h1>
-    </header>
-    {faculties.length > 0
-      ? <ul className={`tv-grid ${size}`}>
-        {faculties.map(f => <li key={f.faculty_id} className={`ticket state-${f.status}`}>
-          <h2><bdi>{f.name}</bdi></h2>
-          <strong key={pulse[f.faculty_id] ?? 0}
-            className={[f.status === 'called' && pulse[f.faculty_id] === f.revision && 'new-call', f.number >= 1_000_000 ? 'digits-long' : f.number >= 1_000 ? 'digits-medium' : ''].filter(Boolean).join(' ')}
-            aria-label={statusLabel[f.status] + (f.number ? '، نوبت ' + numberText(f) : '')}>{numberText(f)}</strong>
-        </li>)}
-      </ul>
-      : <div className="tv-empty">{received ? 'دانشکده فعالی برای نمایش وجود ندارد' : link === 'offline' ? 'وضعیت نوبت‌ها در دسترس نیست' : 'در حال دریافت وضعیت نوبت‌ها'}</div>}
-    <Connection link={link} tv />
-  </main>
-}
+import { TV } from './tv'
 
 function Login({ role, signedIn, note }: { role: Role, signedIn: () => void, note: string }) {
   const [busy, setBusy] = useState(false)

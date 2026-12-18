@@ -29,3 +29,6 @@ backups/
 playwright-report/
 test-results/
 .image-qa.*/
+
+# Local branded deployment assets
+/branding/

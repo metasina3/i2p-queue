@@ -22,9 +22,9 @@ export function Header({ logout }: { logout?: () => void }) {
   </header>
 }
 
-export function Connection({ link, tv = false }: { link: Live<Faculty>['link'], tv?: boolean }) {
+export function Connection({ link }: { link: Live<Faculty>['link'] }) {
   const text = link === 'live' ? 'ارتباط برقرار است' : link === 'connecting' ? 'در حال اتصال' : 'اتصال قطع شده'
-  return <span className={`connection ${link} ${tv ? 'tv-connection' : ''}`} role="status">
+  return <span className={`connection ${link}`} role="status">
     {link === 'live' ? <RadioTower aria-hidden="true" /> : <Radio aria-hidden="true" />}{text}
   </span>
 }

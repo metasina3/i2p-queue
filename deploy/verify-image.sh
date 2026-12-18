@@ -34,7 +34,7 @@ ENV
   fi
   if [[ "$label" == default ]]; then capture=${TEST_SCREENSHOTS:-}; else capture=; fi
   TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_SCREENSHOTS="$capture" \
-    TEST_COMPOSE_PROJECT="$project" TEST_COMPOSE_ENV="$envfile" npm --prefix "$repo/frontend" test
+    TEST_COMPOSE_PROJECT="$project" TEST_COMPOSE_ENV="$envfile" npm --prefix "$repo/frontend" test -- queue.spec.ts
   before=$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")
   compose restart queue
   compose up --wait --wait-timeout 60 --pull never
@@ -69,6 +69,7 @@ PY
     compose run --rm --no-deps queue revoke-sessions
     compose up --wait --wait-timeout 60 --pull never
     [[ "$before" == "$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")" ]]
+    TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" npm --prefix "$repo/frontend" test -- tv-board.spec.ts
   fi
   compose down --volumes
   printf 'Verified %s path on APP_PORT=%s and HOST_PORT=%s.\n' "$label" "$appport" "$hostport"

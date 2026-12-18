@@ -1,0 +1,280 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import type { Action, Faculty, PublicFaculty } from '../src/api'
+
+const names = [
+  'دانشکده فنی و مهندسی',
+  'دانشکده علوم پایه',
+  'دانشکده کشاورزی',
+  'دانشکده ادبیات و علوم انسانی',
+  'دانشکده منابع طبیعی',
+  'دانشکده اقتصاد و مدیریت',
+  'دانشکده علوم ورزشی',
+  'دانشکده دامپزشکی',
+  'دانشکده معماری و شهرسازی',
+  'دانشکده شیمی',
+  'دانشکده فناوری‌های نوین و مهندسی سامانه‌های هوشمند، ارتباطات و فناوری اطلاعات',
+  'دانشکده علوم و فناوری‌های زیستی',
+  'دانشکده علوم تربیتی و روان‌شناسی',
+  'دانشکده فناوری اطلاعات',
+  'دانشکده هنرهای کاربردی',
+  'دانشکده محیط زیست',
+]
+const sizes = [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }]
+const numbers = new Intl.NumberFormat('fa-IR', { useGrouping: false, numberingSystem: 'arabext' })
+
+async function readBoard(page: Page) {
+  return page.evaluate(() => {
+    const rect = (element: Element) => {
+      const { x, y, width, height, right, bottom } = element.getBoundingClientRect()
+      return { x, y, width, height, right, bottom }
+    }
+    const text = (element: Element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      const { x, y, right, bottom } = range.getBoundingClientRect()
+      return { x, y, right, bottom, fontSize: Number.parseFloat(getComputedStyle(element).fontSize) }
+    }
+    return {
+      board: rect(document.querySelector('.tv-board')!),
+      viewport: { width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight },
+      status: rect(document.querySelector('.tv-status')!),
+      cards: Array.from(document.querySelectorAll('.ticket'), card => ({
+        ...rect(card),
+        name: text(card.querySelector('h2')!),
+        number: text(card.querySelector('strong')!),
+      })),
+    }
+  })
+}
+
+async function assertBoard(page: Page, count: number) {
+  await expect(page.locator('.ticket')).toHaveCount(count)
+  // Await the ResizeObserver pass before verifying geometry after a viewport change.
+  await expect.poll(async () => {
+    const { board, cards, status, viewport } = await readBoard(page)
+    return viewport.scrollWidth <= viewport.width && viewport.scrollHeight <= viewport.height &&
+      cards.every(card => card.x >= board.x - 1 && card.right <= board.right + 1 &&
+        card.y >= board.y - 1 && card.bottom <= board.bottom + 1 && card.bottom <= status.y + 1)
+  }).toBe(true)
+  const { board, cards, status, viewport } = await readBoard(page)
+  expect(viewport.width - status.right).toBeLessThan(viewport.width * 0.06)
+  expect(viewport.height - status.bottom).toBeLessThan(viewport.height * 0.04)
+  const rows = new Map<number, typeof cards>()
+  for (const [index, card] of cards.entries()) {
+    expect(Math.abs(card.height - cards[0].height)).toBeLessThan(1)
+    expect(Math.abs(card.width - cards[0].width)).toBeLessThan(1)
+    for (const label of [card.name, card.number]) {
+      expect(label.x).toBeGreaterThanOrEqual(card.x - 1)
+      expect(label.right).toBeLessThanOrEqual(card.right + 1)
+      expect(label.y).toBeGreaterThanOrEqual(card.y - 1)
+      expect(label.bottom).toBeLessThanOrEqual(card.bottom + 1)
+    }
+    expect(card.name.bottom).toBeLessThanOrEqual(card.number.y + 1)
+    // The test roster includes a full-length Persian title.
+    expect(card.name.fontSize).toBeGreaterThanOrEqual(viewport.width >= 1920 ? 17 : 10)
+    for (const other of cards.slice(0, index)) {
+      const horizontalOverlap = Math.min(card.right, other.right) - Math.max(card.x, other.x)
+      const verticalOverlap = Math.min(card.bottom, other.bottom) - Math.max(card.y, other.y)
+      expect(horizontalOverlap > 1 && verticalOverlap > 1).toBe(false)
+    }
+    const row = Math.round(card.y)
+    rows.set(row, [...(rows.get(row) ?? []), card])
+  }
+  for (const row of rows.values()) {
+    const left = Math.min(...row.map(card => card.x))
+    const right = Math.max(...row.map(card => card.right))
+    expect(Math.abs((left + right) / 2 - (board.x + board.right) / 2)).toBeLessThan(1)
+  }
+  return [...rows.values()].map(row => row.length)
+}
+
+async function capture(page: Page, name: string) {
+  for (const [path, publicSample] of [
+    [process.env.TEST_TV_PRIVATE_SHOTS, false],
+    [process.env.TEST_TV_PUBLIC_SHOTS, true],
+  ] as const) {
+    if (!path) continue
+    await mkdir(path, { recursive: true })
+    const { board, viewport } = await readBoard(page)
+    const y = Math.floor(board.y)
+    // The public evidence starts below the official marks. The separate review
+    // captures show the complete application in the same live browser session.
+    const clip = publicSample ? { x: 0, y, width: viewport.width, height: viewport.height - y } : undefined
+    await page.screenshot({ path: join(path, `${name}.png`), clip, animations: 'disabled' })
+  }
+}
+
+test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwright, browser, baseURL }, testInfo) => {
+  test.setTimeout(150_000)
+  const origin = new URL(baseURL!).origin
+  const fixtures = new Map<number, Faculty>()
+  const issues: string[] = []
+  const foreignRequests: string[] = []
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: testInfo.project.use.ignoreHTTPSErrors })
+  const manager = await playwright.request.newContext({
+    baseURL, ignoreHTTPSErrors: testInfo.project.use.ignoreHTTPSErrors, extraHTTPHeaders: { Origin: origin },
+  })
+  context.on('request', request => {
+    if (new URL(request.url()).origin !== origin) foreignRequests.push(request.url())
+  })
+  context.on('page', page => {
+    page.on('pageerror', err => issues.push(err.message))
+    page.on('console', message => {
+      if (message.type() === 'error' && /Content Security Policy|Mixed Content/.test(message.text())) issues.push(message.text())
+    })
+  })
+
+  async function mutation(path: string, method: 'POST' | 'PATCH', data: object): Promise<Faculty> {
+    const response = await manager.fetch(path, { method, data: { ...data, operation_id: crypto.randomUUID() } })
+    expect(response.ok(), await response.text()).toBe(true)
+    return response.json()
+  }
+
+  async function setEnabled(faculty: Faculty, active: boolean) {
+    const next = await mutation(`api/admin/faculties/${faculty.faculty_id}`, 'PATCH', {
+      expected_revision: faculty.revision, name: faculty.name, position: faculty.position, active, confirm: !active,
+    })
+    fixtures.set(next.position, next)
+    return next
+  }
+
+  async function create(index: number, active: boolean) {
+    const faculty = await mutation('api/admin/faculties', 'POST', {
+      name: names[index], active, position: index + 1, expected_revision: 0,
+      password: `synthetic-display-${crypto.randomUUID()}`,
+    })
+    fixtures.set(faculty.position, faculty)
+    return faculty
+  }
+
+  async function act(faculty: Faculty, action: Action) {
+    const updated = await mutation(`api/admin/faculties/${faculty.faculty_id}/actions`, 'POST', {
+      action, expected_revision: faculty.revision, confirm: true,
+    })
+    fixtures.set(faculty.position, updated)
+    return updated
+  }
+
+  try {
+    expect((await manager.post('api/auth/admin/login', { data: {
+      username: process.env.TEST_ADMIN_USERNAME ?? 'qa-admin',
+      password: process.env.TEST_ADMIN_PASSWORD ?? 'synthetic-only-admin',
+    } })).ok()).toBe(true)
+    const roster = await manager.get('api/admin/faculties')
+    expect(roster.ok()).toBe(true)
+    for (const faculty of await roster.json() as Faculty[]) {
+      if (faculty.active) await setEnabled(faculty, false)
+    }
+
+    await Promise.all(names.slice(0, 15).map((_, index) => create(index, index === 0)))
+    const seeds = [[1, 24, false], [2, 12, true], [3, 5, false], [5, 17, true], [6, 8, false], [7, 3, true], [9, 2, false], [11, 36, true], [12, 4, false]] as const
+    await Promise.all(seeds.map(async ([position, target, presenting]) => {
+      let faculty = fixtures.get(position)!
+      for (let number = 0; number < target; number++) faculty = await act(faculty, 'next')
+      if (presenting) await act(faculty, 'present')
+    }))
+
+    const displays = await Promise.all(sizes.map(async viewport => {
+      const page = await context.newPage()
+      await page.setViewportSize(viewport)
+      await page.goto('./')
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page.getByRole('status')).toHaveClass('tv-status live')
+      expect(await page.evaluate(() => document.fonts.check('16px "Vazirmatn Variable"', 'دانشکده'))).toBe(true)
+      if (process.env.TEST_TV_BRANDING || process.env.TEST_TV_PRIVATE_SHOTS) {
+        const logos = page.locator('.tv-marks img')
+        await expect(logos).toHaveCount(2)
+        await expect.poll(() => logos.evaluateAll(images => images.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([512, 77])
+        expect(await logos.evaluateAll(images => images.map(img => new URL((img as HTMLImageElement).src).pathname))).toEqual(
+          ['branding/event.png', 'branding/university.png'].map(file => new URL(file, baseURL!).pathname),
+        )
+      }
+      return page
+    }))
+    const [fullHD, ultraHD] = displays
+
+    for (let count = 1; count <= 16; count++) {
+      if (count === 16) await create(15, true)
+      else if (count > 1) await setEnabled(fixtures.get(count)!, true)
+      const rows = await Promise.all(displays.map(page => assertBoard(page, count)))
+      expect(rows[1]).toEqual(rows[0])
+      if (count === 11) {
+        expect(rows[0]).toEqual([4, 4, 3])
+        await expect(fullHD.locator('.ticket').nth(10).getByRole('heading')).toHaveText(names[10])
+        await expect(fullHD.locator('.ticket').first().locator('strong')).toHaveText('۲۴')
+        await expect(fullHD.locator('.tv-status')).toHaveText('ارتباط برقرار است')
+        expect((await readBoard(fullHD)).status.width).toBeLessThan(80)
+        await capture(fullHD, 'tv-board-11-1080')
+        await capture(ultraHD, 'tv-board-11-4k')
+        await fullHD.setViewportSize({ width: 900, height: 1380 })
+        expect(await assertBoard(fullHD, 11)).not.toEqual([4, 4, 3])
+        await fullHD.setViewportSize(sizes[0])
+        expect(await assertBoard(fullHD, 11)).toEqual([4, 4, 3])
+      }
+      if ([1, 6, 10, 12, 16].includes(count)) await capture(fullHD, `tv-board-${count}-1080`)
+    }
+
+    for (const position of [16, 15, 14, 13, 12]) await setEnabled(fixtures.get(position)!, false)
+    expect(await assertBoard(fullHD, 11)).toEqual([4, 4, 3])
+    expect(await assertBoard(ultraHD, 11)).toEqual([4, 4, 3])
+
+    await fullHD.emulateMedia({ reducedMotion: 'no-preference' })
+    await ultraHD.emulateMedia({ reducedMotion: 'reduce' })
+    const changed = await act(fixtures.get(1)!, 'next')
+    const animated = fullHD.locator('.ticket').first().locator('strong')
+    const reduced = ultraHD.locator('.ticket').first().locator('strong')
+    await expect(animated).toHaveClass('new-call')
+    await expect(reduced).toHaveClass('new-call')
+    expect(await animated.evaluate(el => getComputedStyle(el, '::after').animationDuration)).toBe('5.2s')
+    expect(await reduced.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none')
+    await expect(animated).toHaveText(numbers.format(changed.number))
+
+    await context.setOffline(true)
+    await expect(fullHD.getByRole('status')).toHaveText('اتصال قطع شده')
+    await expect(ultraHD.getByRole('status')).toHaveText('اتصال قطع شده')
+    expect(await assertBoard(fullHD, 11)).toEqual([4, 4, 3])
+    await expect(animated).not.toHaveClass('new-call')
+    const disconnectedWidth = (await readBoard(fullHD)).status.width
+    expect(disconnectedWidth).toBeGreaterThan(100)
+    expect(disconnectedWidth).toBeLessThan(320)
+    await capture(fullHD, 'tv-board-offline-11-1080')
+    await capture(ultraHD, 'tv-board-offline-11-4k')
+
+    await setEnabled(fixtures.get(11)!, false)
+    const latest = await act(changed, 'next')
+    await context.setOffline(false)
+    for (const page of displays) {
+      await expect(page.getByRole('status')).toHaveClass('tv-status live')
+      await assertBoard(page, 10)
+      await expect(page.locator('.ticket').first().locator('strong')).toHaveText(numbers.format(latest.number))
+      await expect(page.locator('.new-call')).toHaveCount(0)
+    }
+    await capture(fullHD, 'tv-board-reconnected-10-1080')
+    expect(issues).toEqual([])
+    expect(foreignRequests).toEqual([])
+  } finally {
+    await Promise.all([context.close(), manager.dispose()])
+  }
+})
+
+test('TV renders nine Persian digits and the full 80-character name budget', async ({ page }) => {
+  const stressName = 'گ'.repeat(80)
+  const faculties: PublicFaculty[] = names.map((name, index) => ({
+    faculty_id: index + 1, position: index + 1, name: index === 10 ? stressName : name,
+    status: 'called', number: 987_654_321, revision: 1,
+  }))
+  await page.routeWebSocket('**/ws', socket => {
+    socket.send(JSON.stringify({ type: 'snapshot', faculties }))
+  })
+  for (const viewport of sizes) {
+    await page.setViewportSize(viewport)
+    await page.goto('./')
+    await page.evaluate(() => document.fonts.ready)
+    await assertBoard(page, 16)
+    await expect(page.locator('.ticket strong').first()).toHaveText('۹۸۷۶۵۴۳۲۱')
+    await expect(page.locator('.ticket').nth(10).getByRole('heading')).toHaveText(stressName)
+    await expect(page.locator('.new-call')).toHaveCount(0)
+  }
+})
