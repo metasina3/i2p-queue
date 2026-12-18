@@ -1,0 +1,27 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+*.test
+# Local config and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+# Runtime and data
+data/
+backups/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.log
+# Editor and OS
+.DS_Store
+.vscode/
+.idea/
