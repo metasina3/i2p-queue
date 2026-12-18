@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Clipboard, Download, KeyRound, QrCode } from 'lucide-react'
 import QRCode from 'qrcode'
-import { api, ApiError, errorMessage, fa, type AdminFaculty } from './api'
+import { api, ApiError, download, errorMessage, fa, type AdminFaculty } from './api'
 import { Dialog } from './common'
 
 export const accessTime = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'short', timeStyle: 'short' })
@@ -175,5 +175,35 @@ export function FacultyAccess({ faculty, online, expired, close, rotate }: {
     </div>}
     {access.feedback}
     <button className="quiet" onClick={close}>بستن</button>
+  </Dialog>
+}
+
+export function CredentialExport({ online, expired, close }: { online: boolean, expired: () => void, close: () => void }) {
+  const access = useAccess(expired)
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form, (event.nativeEvent as SubmitEvent).submitter)
+    const format = values.get('format') === 'xlsx' ? 'xlsx' : 'pdf'
+    const password = values.get('password')
+    form.reset()
+    void access.run(async () => {
+      downloadBlob(await download(`admin/credentials/${format}`, { password }), `faculty-credentials.${format}`)
+      access.report('دریافت فایل آغاز شد')
+    })
+  }
+
+  return <Dialog title="خروجی رمزهای دانشکده" close={close}>
+    <p>این فایل رمزهای مشترک منشیان را دارد. آن را فقط در اختیار افراد مجاز بگذارید و پس از استفاده حذف کنید.</p>
+    <form className="editor-form" onSubmit={submit}>
+      <label>رمز فعلی مدیر<input type="password" name="password" dir="ltr" autoComplete="current-password" required maxLength={128} /></label>
+      {access.feedback}
+      <div className="buttons">
+        <button className="primary" disabled={!online || access.busy} name="format" value="pdf"><Download aria-hidden="true" />دریافت <bdi dir="ltr">PDF</bdi></button>
+        <button disabled={!online || access.busy} name="format" value="xlsx"><Download aria-hidden="true" />دریافت <bdi dir="ltr">XLSX</bdi></button>
+        <button type="button" className="quiet" onClick={close}>بستن</button>
+      </div>
+    </form>
   </Dialog>
 }

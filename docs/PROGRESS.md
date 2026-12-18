@@ -88,3 +88,9 @@
 - Added the Persian staff/admin reveal flow, locally rendered printable/downloadable QR, fragment exchange, active session listings with distinct WebSocket presence and confirmations for remote logout. Session invalidation is checked in the same transaction as queue writes and by the scoped WebSocket on updates and reconnect.
 - Added a staff-only runtime manifest, two local icons, a service worker with no fetch handler and a dismissible native or manual home-screen prompt. Dismissal is the only private-interface setting stored by the app.
 - Go tests passed migration, faculty isolation, no-store secret responses, invite expiry/regeneration/revocation, concurrent session revocation and queue mutation, and restart rejection of revoked sessions. TypeScript production build passed. Full browser, export and deployment verification are pending.
+
+## Credential export
+
+- Added authenticated, no-store PDF and XLSX downloads. Each request verifies the current administrator password and live session. Argon2id remains the password verifier. Current credentials are decrypted only for explicit reveal or download and the operation is audited without recording secret values.
+- XLSX has a right-to-left worksheet and explicit text cells. PDF embeds OFL-licensed Vazirmatn 33.003 with Persian shaping and repeats the headers on later pages. Unsupported glyphs are represented by code point in the PDF, with the original value retained in XLSX.
+- Go export tests passed authorization, reauthentication, attachment signatures, literal handling of a formula-like string, RTL workbook view, legacy markers and successful export audit. The Chromium TV geometry matrix passed all 16 roster counts at 1080p and 4K. Full access, download and proxy verification continues.

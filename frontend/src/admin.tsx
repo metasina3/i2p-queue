@@ -1,8 +1,8 @@
-import { Building2, ClipboardList, Plus } from 'lucide-react'
+import { Building2, ClipboardList, Download, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { actionLabel, api, ApiError, errorMessage, fa, numberText, statusLabel, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
-import { FacultyAccess } from './access'
+import { CredentialExport, FacultyAccess } from './access'
 import { useCommand, useLive, type Commands } from './live'
 
 type Section = 'faculties' | 'events'
@@ -19,6 +19,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
   const online = live.link === 'live'
   const command = useCommand('admin', online, expired)
   const [section, setSection] = useState<Section>('faculties')
+  const [exportOpen, setExportOpen] = useState(false)
   const [editor, setEditor] = useState<Editor>()
   const [events, setEvents] = useState<QueueEvent[]>([])
   const [eventError, setEventError] = useState('')
@@ -70,8 +71,12 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
         {section === 'faculties' ? <>
           <div className="list-toolbar">
             <p>{live.received ? `${fa(live.faculties.filter(f => f.active).length)} از ${fa(live.faculties.length)} دانشکده فعال` : 'در انتظار وضعیت دانشکده‌ها'}</p>
-            <button className="primary" disabled={blocked} onClick={() => setEditor({ kind: 'create' })}>
-              <Plus aria-hidden="true" />افزودن دانشکده</button>
+            <div className="buttons">
+              <button className="primary" disabled={blocked} onClick={() => setEditor({ kind: 'create' })}>
+                <Plus aria-hidden="true" />افزودن دانشکده</button>
+              <button disabled={blocked || live.faculties.length === 0} onClick={() => setExportOpen(true)}>
+                <Download aria-hidden="true" />خروجی رمزها</button>
+            </div>
           </div>
           {live.faculties.length > 0 && <div className="faculty-table">
             <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>ترتیب</span><span>شماره جاری</span><span>وضعیت</span><span>مدیریت</span></div>
@@ -104,6 +109,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
         </>}
       </main>
     </div>
+    {exportOpen && <CredentialExport online={online} expired={expired} close={() => setExportOpen(false)} />}
     {editor && editor.kind !== 'queue' && editor.kind !== 'access' && <FacultyForm editor={editor} initialPosition={suggestedPosition}
       command={command} online={online} close={() => setEditor(undefined)} />}
     {editor?.kind === 'access' && selected && <FacultyAccess faculty={selected} online={online} expired={expired}

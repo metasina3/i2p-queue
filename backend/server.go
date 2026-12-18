@@ -31,6 +31,7 @@ type server struct {
 	hub              hub
 	limiter          loginLimiter
 	inviteLimiter    loginLimiter
+	exportLimiter    loginLimiter
 	sensitiveLimiter loginLimiter
 	presence         presence
 	socketSlots      chan struct{}
@@ -86,6 +87,7 @@ func newServer(c config, s *store) (*server, error) {
 	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/invite", a.manageInvite)
 	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/sessions", a.revokeSessions)
 	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/sessions/{session}", a.revokeSessions)
+	a.api.HandleFunc("POST /api/admin/credentials/{format}", a.export)
 	a.api.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, errMissing) })
 	return a, nil
 }

@@ -48,6 +48,7 @@ const errorText: Record<string, string> = {
   too_many_attempts: 'تعداد تلاش‌ها زیاد است. پنج دقیقه دیگر دوباره امتحان کنید',
   invalid_input: 'اطلاعات واردشده را بررسی کنید',
   operation_reused: 'این درخواست پیش‌تر با اطلاعات دیگری ثبت شده است',
+  recent_admin_login_required: 'رمز مدیر درست نیست',
   password_unavailable: 'رمز قدیمی قابل بازیابی نیست. از مدیر بخواهید رمز تازه‌ای تعیین کند',
   not_found: 'رکورد پیدا نشد',
 }
@@ -58,7 +59,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
+async function send(path: string, method: string, body?: object): Promise<Response> {
   const response = await fetch(url('api/' + path), {
     method,
     cache: 'no-store',
@@ -70,7 +71,16 @@ export async function api<T>(path: string, method = 'GET', body?: object): Promi
     const error = await response.json().catch(() => ({}))
     throw new ApiError(response.status, error.code)
   }
+  return response
+}
+
+export async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
+  const response = await send(path, method, body)
   return response.status === 204 ? undefined as T : response.json()
+}
+
+export async function download(path: string, body: object) {
+  return (await send(path, 'POST', body)).blob()
 }
 
 export const errorMessage = (err: unknown) => err instanceof ApiError ? err.message : 'ارتباط با سامانه برقرار نشد'
