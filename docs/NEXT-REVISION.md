@@ -1,6 +1,6 @@
 # Owner-approved revision — bright TV, faculty access and session administration
 
-Status: implemented on PR #1. See QA and Progress for verification and remaining owner acceptance.
+Status: implemented on PR #1. See QA and Progress for verification. The owner selected design B and requested configurable presentation rooms afterward; [TV-B-ROOMS.md](TV-B-ROOMS.md) supersedes the earlier TV card styling and content rule. That latest change remains pending.
 This document supersedes earlier dark-TV and locally supplied logo decisions in this branch. Preserve all existing tested queue behavior; extend the existing Go/React/SQLite system rather than rebuilding it.
 
 ## 1. Identity and TV
