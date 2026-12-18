@@ -27,7 +27,7 @@ Playwright drove Chromium against the running Go application and a fresh SQLite 
 
 ## Repeat locally
 
-With Node, Docker Compose, and Chromium installed, run from the repository root:
+Run these commands from the repository root with Node and Docker Compose installed.
 
 ```sh
 npm --prefix frontend ci
@@ -38,7 +38,7 @@ deploy/verify-image.sh i2p-queue:qa
 
 The test uses disposable containers and databases. Set `TEST_SCREENSHOTS` to an absolute output directory to write PNG captures, or set `CHROMIUM_PATH` to use an installed Chromium. For a fresh staging instance, `TEST_ORIGIN`, `TEST_BASE`, `TEST_ADMIN_USERNAME` and `TEST_ADMIN_PASSWORD` can point the suite to that instance. The lifecycle test creates and changes records, so give it a disposable database.
 
-## Release candidate results
+## Release results
 
 | Check | Result |
 | --- | --- |
@@ -48,6 +48,14 @@ The test uses disposable containers and databases. Set `TEST_SCREENSHOTS` to an 
 | Browser watching a real container restart | Last state stayed visible, connection fell offline, then the tab recovered automatically |
 | Online backup and Compose restore | SQLite integrity check passed. Freshly opened restored database returned the same queue state after session revocation |
 | Caddy and Nginx | Both example configurations loaded successfully. Full browser lifecycle passed over local HTTPS/WSS through Caddy at `/queue/` and Nginx at `/festival/rooms/` |
+| Public GHCR image | Anonymous pull passed. The published digest passed two Chromium scenarios at each of the three base paths and the Compose backup/restore check |
+| Downloaded release bundle | Compose pulled the pinned image and started it without source or a build. The lifecycle passed at `/staging/i2p/` with a separate host and application port |
+
+[GitHub Actions release run](https://github.com/metasina3/i2p-queue/actions/runs/50349078736) · [GitHub Release](https://github.com/metasina3/i2p-queue/releases/tag/v1.0.0)
+
+## Accelerated load and recovery
+
+Two runs each applied 480 changes in 40 rounds through six independently authenticated secretary sessions. Each round called and presented a number in every faculty. Chromium kept the TV open and reconciled four planned browser disconnections per run. Both runs ended at number 40 for all six faculties. Each run was about three minutes. Connected batches of 12 HTTP mutations reached the TV in 102–250 ms at the 95th percentile and within 537 ms in both runs. The backend's peak sampled RSS was about 81 MiB on the second run. The event-length shift on the actual staging network remains part of independent acceptance.
 
 ## Verified behavior
 

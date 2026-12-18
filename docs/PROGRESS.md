@@ -18,7 +18,7 @@
 - Implemented SQLite schema v1, serialized transactions, revision checks, operation replay and read-only reconciliation, atomic history, admin bootstrap, Argon2id credentials, role-scoped sessions, throttling and credential revocation.
 - Implemented scoped WebSocket snapshots after commit, heartbeat and resource limits. A reconnect always reads the database. Undo and reset end the current undo chain to prevent repeated toggling and undoing a manager's reset as staff.
 - `go test ./...` passed concurrent single-winner tests, replay, transitions, reset authorization, cross-faculty isolation, deactivation, duplicate credentials, SQLite restore, and administrator rotation.
-- Commit reference — this section ships in `feat: implement transactional queue service and authentication`; design baseline `e67ee1b`.
+- Commit reference — this section ships in `feat: implement transactional queue service and authentication`. Design baseline `e67ee1b`.
 - Current stage — React interfaces and browser integration. Remaining — browser evidence, container and release verification.
 
 ## 3. React interfaces and browser evidence
@@ -26,8 +26,8 @@
 - Implemented the Persian RTL TV, secretary and administrator interfaces, including live data, presence, offline controls, replay reconciliation, faculty and credential management and queue history.
 - Reviewed the rendered screens against Unslop in pass order. Used a 4 px spacing scale, neutral surfaces, one ink accent and semantic number states, restrained line icons, short Persian copy, local Vazirmatn, logical RTL layouts, focus and touch controls, operational data as the visual, and one short call-only fade that respects reduced motion.
 - Fixed the faculty password field's accessible name after the first real-browser run exposed a label and hint rendered as one name. Chromium passed after the fix. The first call reached the TV assertion in 69 ms on the workspace network.
-- Captured and inspected the 18 indexed screenshots in `docs/QA.md`. Full HD and 4K use six synthetic faculties; staff and administration were exercised at 1440 px and 390 px.
-- Commit reference — queue service `e7f3213`; interface work and QA evidence ship with `feat: deliver Persian queue interfaces and browser acceptance`.
+- Captured and inspected the 18 indexed screenshots in `docs/QA.md`. Full HD and 4K use six synthetic faculties. Staff and administration were exercised at 1440 px and 390 px.
+- Commit reference — queue service `e7f3213`. Interface work and QA evidence ship with `feat: deliver Persian queue interfaces and browser acceptance`.
 - Current stage — container, reverse proxy, operations and release verification. Remaining — staging acceptance on event equipment, official branding files and public publication.
 
 ## 4. Container and release engineering
@@ -36,7 +36,7 @@
 - Added Compose configuration for image deployment, Caddy and Nginx examples for all three path modes, online backup and administrator recovery commands, and installation, restore and rollback instructions.
 - Added GitHub Actions for Go vet and race testing, TypeScript build, Chromium acceptance against Compose, multi-architecture GHCR publication, anonymous image retesting and Release creation. The Release step checks anonymous access and records the image digest.
 - `go vet`, `go test -race -count=1 ./...` and the npm production dependency audit passed. Default, nested and root image runs and HTTPS proxy checks are in progress.
-- Commit reference — browser evidence `787e42e`; deployment workflow and operating guide ship with `build: package the queue and gate GHCR releases on acceptance`.
+- Commit reference — browser evidence `787e42e`. Deployment workflow and operating guide ship with `build: package the queue and gate GHCR releases on acceptance`.
 - Current stage — validate release candidate. Remaining — only publish the tested candidate, verify an anonymous pull, and obtain on-site independent acceptance.
 
 ## 5. Release candidate validated locally
@@ -46,5 +46,15 @@
 - Both proxy examples validated. The complete browser lifecycle passed over HTTPS/WSS through Caddy and Nginx in the isolated workspace using local test certificates.
 - Fixed the restore helper's file-owner permission and adjusted the cross-platform image so the final stage runs no target-architecture commands.
 - The previous CI baseline passed in [GitHub Actions](https://github.com/metasina3/i2p-queue/actions/runs/50348119543). This candidate and the published package are independently gated by the same pipeline.
-- Commit reference — deployment pipeline `7bd300f`; corresponding recovery and cross-build changes ship with `test: verify restart and restore in the release container`.
+- Commit reference — deployment pipeline `7bd300f`. Corresponding recovery and cross-build changes ship with `test: verify restart and restore in the release container`.
 - Current stage — publishing `v1.0.0` for staging. Remaining — public GHCR verification and Release creation, plus independent acceptance on event equipment.
+
+## 6. Public staging release
+
+- Released [I2P Queue v1.0.0](https://github.com/metasina3/i2p-queue/releases/tag/v1.0.0) from commit `b485ebd1b957303e9197a130a935ed2c29d2394b`. The [tag workflow](https://github.com/metasina3/i2p-queue/actions/runs/50349078736) passed the test, image publication and Release jobs.
+- Published `ghcr.io/metasina3/i2p-queue:v1.0.0` for `linux/amd64` and `linux/arm64`. The OCI index digest is `sha256:48dc53d44a3564f280c5b258412ee8587f192cb151d49940bff69a0e590cac5f`.
+- Pulled the public image anonymously with an empty Docker client configuration and ran it by digest with Compose. Chromium passed both scenarios at all three paths. Restoring a backup returned the same queue state.
+- Downloaded the [release deployment bundle](https://github.com/metasina3/i2p-queue/releases/download/v1.0.0/i2p-queue-deploy-v1.0.0.tar.gz) and confirmed its image digest pin. The extracted Compose project pulled and started without a source checkout or build, and the Chromium lifecycle passed at `/staging/i2p/`.
+- Two accelerated six-secretary runs processed 480 committed queue changes each and recovered from four planned disconnections each. Healthy batches reached the TV in 102–250 ms at the 95th percentile across those runs. Peak sampled backend RSS was about 81 MiB.
+- Current stage — ready for independent staging acceptance. Runtime acceptance used Linux amd64 and Chromium. The arm64 image was built and its public manifest verified. Event hardware, a full shift, the actual faculty roster, and approved logo files remain for staging acceptance.
+- Source review is open in [PR #1](https://github.com/metasina3/i2p-queue/pull/1). Development and testing took place in the isolated Codex workspace and GitHub Actions.

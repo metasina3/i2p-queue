@@ -4,7 +4,7 @@
 
 1. Download the deployment bundle from the [GitHub Release](https://github.com/metasina3/i2p-queue/releases). Extract it on a Docker host with Docker Engine 25 or later and Compose v2. Each bundle pins an image digest in `.env.example`.
 2. Run `umask 077`, then `cp .env.example .env` and `chmod 600 .env`. Set `PUBLIC_ORIGIN` to the canonical HTTPS origin with no path. Set `BASE_PATH` to `/queue`, `/` or the subpath used by the proxy. Use one stable Compose project directory or set `COMPOSE_PROJECT_NAME=i2p-queue` in the local file so the instance keeps the same volume across release bundles.
-3. For the first start, set `ADMIN_USERNAME` (3–48 ASCII letters, digits, dot, underscore or hyphen) and `ADMIN_PASSWORD` (unique, preferably 24 or more randomly generated characters). Generate the separate `STAFF_LOOKUP_KEY` with `openssl rand -base64 32`. Keep that key in protected offline recovery storage alongside the deployment's secrets. Single-quote passwords in Compose dotenv syntax when they include dollar signs. The first boot validates credentials before changing the database; a later restart preserves the stored login. On successful setup, remove the bootstrap username and password from the service environment by clearing them in `.env` and recreating the container.
+3. For the first start, set `ADMIN_USERNAME` (3–48 ASCII letters, digits, dot, underscore or hyphen) and `ADMIN_PASSWORD` (unique, preferably 24 or more randomly generated characters). Generate the separate `STAFF_LOOKUP_KEY` with `openssl rand -base64 32`. Keep that key in protected offline recovery storage alongside the deployment's secrets. Single-quote passwords in Compose dotenv syntax when they include dollar signs. The first boot validates credentials before committing the new database schema. A later restart preserves the stored login. On successful setup, remove the bootstrap username and password from the service environment by clearing them in `.env` and recreating the container.
 4. Choose the [Caddyfile](../deploy/Caddyfile) or [Nginx configuration](../deploy/nginx.conf). Configure the same origin and prefix. Leave `HOST_BIND_ADDRESS=127.0.0.1` for a proxy on the same host. Set `HOST_PORT` to the proxy upstream port, and `APP_PORT` to the container port. If you use Nginx, install [the shared proxy include](../deploy/i2p-queue-proxy.inc) at `/etc/nginx/i2p-queue-proxy.inc`. Configure DNS and certificates for the selected hostname. The examples include default, nested and dedicated root virtual hosts. Apply only the relevant site. Both proxies forward the path unchanged. Caddy upgrades WebSocket automatically. Nginx uses an explicit upgrade map.
 5. The proxy examples overwrite `X-Real-IP`. Set `TRUST_PROXY_CIDRS` to the immediate proxy's address as seen by the app, for example a specific Docker bridge gateway as a `/32` when the Docker port is exposed only through that host. With the setting empty, throttling uses the direct peer address. Restrict upstream port access to the proxy host or private proxy network.
 6. Run `docker compose pull` and `docker compose up -d --wait`. Check `docker compose ps`, validate your proxy with `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` or `nginx -t`, and reload it. Confirm the TV, `staff` and `admin` routes, the connection indicator, and a synthetic call before operational use. The Go health check targets the configured path and port inside the container.
@@ -13,7 +13,7 @@ The same image runs on any valid origin, prefix and ports. Accept traffic only a
 
 ### Approved logos
 
-To add approved assets on the deployment host, place `event.png` and/or `university.png` in a directory readable by UID 10001, set `BRANDING_HOST_DIR` in `.env`, and use both Compose files:
+To add approved assets on the deployment host, place `event.png` and/or `university.png` in a directory readable by UID 10001, set `BRANDING_HOST_DIR` in `.env`, and use both Compose files.
 
 ```sh
 docker compose -f compose.yaml -f deploy/compose.branding.yaml up -d --wait
@@ -30,7 +30,7 @@ Each PNG can be up to 512 KiB and 1600 × 1600. Use the same Compose files on su
 
 ## Rotate or recover the administrator
 
-Update `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` to the new values. Stop the service and run the explicit rotation:
+Update `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` to the new values. Stop the service and run the explicit rotation.
 
 ```sh
 docker compose stop queue
@@ -60,7 +60,7 @@ Copy the verified file to protected off-host storage before removing the extra c
 ## Restore a backup
 
 1. Choose the matching prior backup and look up its stable lookup key. Check it with SQLite `PRAGMA integrity_check` and record the pinned image reference used when it was made. Before replacing the current database, take a fresh backup if it is readable.
-2. Keep the service stopped and stage the verified file in the existing volume. Example for the same project and volume:
+2. Keep the service stopped and stage the verified file in the existing volume. The following commands reuse the same project and volume.
 
    ```sh
    docker compose stop queue
@@ -90,4 +90,4 @@ Copy the verified file to protected off-host storage before removing the extra c
 - For rollback, select the previous digest and matching Compose file. If the schema changed, use the backup taken before the upgrade and the restore procedure above while the app is stopped. Restoring an older backup also rolls back the queue changes after that snapshot. For a compatible schema, keep the current database. Verify health and state before reopening the panels.
 - To check anonymous download on a separate system, run `docker --config "$(mktemp -d)" pull ghcr.io/metasina3/i2p-queue:v1.0.0`. Use the release digest for reproducible restores.
 
-The server is designed for one writable instance with local persistent storage. The plan for independent acceptance is in [QA](QA.md).
+The server is designed for one writable instance with local persistent storage. Open the QA gallery linked from the [release notes](https://github.com/metasina3/i2p-queue/releases) for the independent acceptance plan.

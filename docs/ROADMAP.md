@@ -36,7 +36,7 @@
 - [x] تنظیم origin، مسیر و پورت‌ها در زمان اجرا و bootstrap مدیر با `.env` محلی
 - [x] نمونه مستقل Caddy و Nginx، راهنمای نصب، پشتیبان‌گیری و rollback
 - [x] workflow برای typecheck، Go vet و race test، آزمون Playwright و انتشار GHCR پس از موفقیت
-- [ ] ثبت نتیجه اجرای CI، انتشار تگ و digest عمومی، و تأیید pull بدون ورود
+- [x] انتشار عمومی `v1.0.0`، ثبت digest، تأیید pull بدون ورود و نصب بسته Release بدون ساخت از سورس
 
 ## مرحله ۵ — پذیرش مستقل
 
