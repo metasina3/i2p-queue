@@ -2,7 +2,44 @@
 
 Playwright drove Chromium against the running Go application and a fresh SQLite database. The test creates synthetic faculty records and verifies browser traffic, layout and visible state. Captures contain neither submitted passwords nor session data. The screenshots are lossless WebP at their captured device sizes.
 
-## Redesigned TV board
+## Owner-approved light revision
+
+The test data is synthetic. The current gallery shows the complete approved branding. The QR image is masked in the browser capture, and the test revoked that invite before publication. Captures are lossless WebP at their recorded dimensions. Passwords, cookie values, invite fragments, databases and export files are excluded from the gallery.
+
+| Screen | Capture |
+| --- | --- |
+| TV, 11 faculties, 4–4–3 | [Full HD](screenshots/light/tv-board-11-1080.webp) · [4K](screenshots/light/tv-board-11-4k.webp) |
+| TV, 16 faculties and long Persian title | [Full HD](screenshots/light/tv-board-16-1080.webp) · [4K](screenshots/light/tv-board-16-4k.webp) |
+| TV on mobile and offline at 4K | [Mobile](screenshots/light/tv-board-11-mobile.webp) · [Offline 4K](screenshots/light/tv-board-offline-11-4k.webp) |
+| Staff login and queue controls | [Login](screenshots/light/staff-login.webp) · [Desktop](screenshots/light/staff-panel.webp) · [Mobile](screenshots/light/staff-panel-mobile.webp) · [Offline](screenshots/light/staff-disconnected.webp) |
+| Staff home-screen prompt | [Mobile installation guidance](screenshots/light/staff-install-mobile.webp) |
+| Admin login and roster | [Login](screenshots/light/admin-login.webp) · [Roster](screenshots/light/admin-dashboard.webp) · [Mobile roster](screenshots/light/mobile-admin-dashboard.webp) |
+| Admin faculty and history | [Create](screenshots/light/admin-faculty-create.webp) · [Edit](screenshots/light/admin-faculty-edit.webp) · [History](screenshots/light/admin-history.webp) |
+| Admin faculty access and export | [Live sessions and masked QR](screenshots/light/admin-sessions-qr.webp) · [Credential export dialog](screenshots/light/admin-credential-export.webp) · [PDF rendering with password values masked](screenshots/light/credential-pdf.webp) |
+
+### Verification
+
+- Playwright drove Chromium at 1920 × 1080 and 3840 × 2160 for every count from 1 to 16. The eleven-card view used 4–4–3 with a centered final row. Tests assert title centering, physical logo placement, all three original images loaded, thin outlines, local font loading, light color scheme under a system dark preference, and no TV clipping. The stress fixture covers an 80-character title and nine Persian digits. The TV preserves its last snapshot offline and suppresses repeat pulses on reconnect.
+- Browser tests decode the downloaded QR before signing in. The one-page browser print also decoded back to the scoped staff invitation. The QR works from a fresh or already-open staff tab, where the fragment is removed before exchange. Two browser contexts share the queue revision. Individual and bulk logout reach the affected sessions, including an offline client on reconnect. Concurrent writes from both browser contexts at the same revision produced one commit and one conflict. Login with an invalidated invite returns to the password form. The staff manifest and worker use the active base path. Tests check that Cache Storage stays empty.
+- Backend tests cover migration of hash-only faculty passwords and existing sessions, encryption key validation, authenticated encryption scoped to each faculty, access isolation and CSRF checks, invite expiry and rotation, concurrent queue writes and revocation, restart, no-store responses, download authorization, credential-free audit and XLSX formula protection.
+- The exported PDF was rendered using Poppler and inspected for Persian shaping, layout and clipping. The font is embedded. The workbook was also opened independently with openpyxl to verify its RTL view, text cells and content. Browser tests verified both download signatures.
+- The same non-root image passed Compose at `/queue`, `/festival/rooms` and `/` with different host and application ports. An open TV recovered after an actual container restart at each path. The default configuration passed SQLite backup integrity, restore and recovery of the previous public queue snapshot. Caddy at `/queue` and Nginx at `/festival/rooms` passed local TLS redirects, WSS, Secure cookies, the lifecycle and the access suite. Tests compared each deployed WebP to the source file byte for byte.
+
+### Reproduce the revision checks
+
+```sh
+(cd backend && go vet ./... && go test -race -count=1 ./...)
+npm --prefix frontend ci
+npm --prefix frontend run build
+(cd frontend && npx playwright install --with-deps chromium)
+docker build -t i2p-queue:qa .
+deploy/verify-image.sh i2p-queue:qa
+deploy/verify-proxies.sh i2p-queue:qa
+```
+
+`TEST_SCREENSHOTS`, `TEST_TV_SHOTS` and `TEST_ACCESS_SHOTS` take absolute directories for PNG captures. `TEST_EXPORT_FILES` is for private inspection of disposable test downloads. The deployed university host, viewing distance and actual iOS/Safari install flow still need independent owner acceptance. The v1.0.0 release and its tag have been preserved.
+
+## Historical dark TV revision (superseded)
 
 Playwright drove the running application through the real admin HTTP API and public WebSocket. The browser displayed each active roster size from 1 through 16 at 1920 × 1080 and 3840 × 2160. It checked the card bounds, equal tile size, centering of each row, and separation of the text and numerals. Eleven cards formed 4–4–3 at both TV resolutions. The same browser tab reflowed at 900 × 1380 and returned to 4–4–3 when resized back. It also reflowed when a faculty was added and when five were disabled.
 
@@ -10,7 +47,7 @@ The live roster includes long Persian titles and multi-digit queue numbers. A se
 
 ### TV review gallery
 
-The images below are real Chromium captures cropped below the official marks. The viewport column gives the full browser resolution before cropping. The complete captures with both authentic logos and the local deployment PNGs are available on the owner-only review workspace. The university site reserves its rights, and public redistribution rights for the festival mark could not be verified. [Private branded review](https://6ccb7f43b52c8191b2d2ac3e24513316--3000--preview.chatgpt.site/review/)
+The images below are real Chromium captures cropped below the official marks. The viewport column gives the full browser resolution before cropping. The earlier captures predate the owner’s approval to include the three official images.
 
 | Screen | Source viewport | What it shows |
 | --- | --- | --- |
@@ -27,7 +64,7 @@ The images below are real Chromium captures cropped below the official marks. Th
 
 The existing browser lifecycle and restart suite passed at the default, nested and root runtime paths against the candidate image. The default configuration also passed the online SQLite backup and restore check and the TV matrix. Go vet, race tests and the TypeScript production build passed. Both proxy examples passed the lifecycle and TV checks over HTTPS/WSS with local test certificates. Measured numeral contrast against the card surfaces is 8.32:1 for called, 8.75:1 for presenting and 9.21:1 for idle.
 
-For a branded test instance with a disposable database, run `tv-board.spec.ts` with `TEST_TV_BRANDING=1`. Set `TEST_TV_PRIVATE_SHOTS` and `TEST_TV_PUBLIC_SHOTS` to absolute output directories to capture complete frames and crop-safe evidence respectively. The normal image verification script also runs the TV suite against the default URL prefix.
+The current test and capture instructions are listed under the light revision above.
 
 ## v1.0.0 screenshot gallery
 

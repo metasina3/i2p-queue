@@ -1,6 +1,6 @@
 # Owner-approved revision — bright TV, faculty access and session administration
 
-Status: requirements and owner-supplied assets committed; implementation and acceptance pending.
+Status: implemented on PR #1. See QA and Progress for verification and remaining owner acceptance.
 This document supersedes earlier dark-TV and locally supplied logo decisions in this branch. Preserve all existing tested queue behavior; extend the existing Go/React/SQLite system rather than rebuilding it.
 
 ## 1. Identity and TV
