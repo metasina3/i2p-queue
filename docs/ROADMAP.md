@@ -50,7 +50,10 @@
 - [ ] Docker Compose مصرف‌کننده image منتشرشده، با volume SQLite و متغیرهای محیطی زمان اجرا؛ بدون نیاز به build روی سرور
 - [ ] GitHub Actions برای ساخت و آزمون image، انتشار نسخه‌های semantic version و GitHub Release در GHCR با مقصد `ghcr.io/metasina3/i2p-queue`؛ بررسی public بودن package و pull بدون login
 - [ ] مستند نسخه ثابت و digest برای استقرار و rollback؛ عدم تزریق رمز یا دیتابیس به image
-- [ ] نمونه تنظیمات مستقل Caddy و Nginx، شامل prefix /queue/ و WebSocket upgrade
+- [ ] تنظیم runtime از `.env` برای PUBLIC_ORIGIN، BASE_PATH (پیش‌فرض /queue، پشتیبانی از / و مسیر دلخواه)، APP_PORT، HOST_PORT و HOST_BIND_ADDRESS؛ بدون rebuild image
+- [ ] تولید مسیرهای SPA، فایل‌های static، API، WebSocket، redirect، cookie path، Origin و healthcheck براساس تنظیم runtime، بدون hard-code مسیر یا دامنه
+- [ ] نمونه تنظیمات مستقل Caddy و Nginx برای /queue/، زیرمسیر جایگزین و حالت root روی دامنه مستقل، با WebSocket upgrade و upstream/port قابل تطبیق
+- [ ] آزمون همان image روی /queue، یک nested prefix متفاوت، / و پورت‌های غیرپیش‌فرض؛ deep link، refresh، ورود، assets و WebSocket در هر حالت؛ عدم تداخل با مسیر سایت میزبان
 - [ ] راهنمای نصب، به‌روزرسانی، بکاپ آنلاین SQLite، بازیابی آزمایشی و rollback
 - [ ] CI برای lint/typecheck، تست‌های Go و React و ساخت تصویر
 
@@ -63,7 +66,7 @@
 - [ ] سناریوهای قطع اینترنت، restart، فراخوان تکراری، رمز نامعتبر/عوض‌شده، دسترسی متقاطع و فعال/غیرفعال شدن دانشکده
 - [ ] تست ماندگاری طولانی حداقل یک شیفت شبیه‌سازی‌شده؛ ثبت منابع و زمان انتشار رخداد
 - [ ] بررسی گزارش QA و رفع خطاهای بحرانی
-- [ ] پس از تأیید مسئول، استقرار روی زیرمسیر /queue/ دامنه رسمی
+- [ ] پس از تأیید مسئول، استقرار روی دامنه و زیرمسیر تأییدشده (پیش‌فرض پیشنهادی /queue/)
 - [ ] راهنمای یک‌صفحه‌ای برای مدیر و منشی و برنامه بازیابی روز جشنواره
 
 تعریف پایان: هیچ خطای بحرانی باز، هیچ اطلاعات حساس در Git، سه رابط قابل استفاده، آزمون هم‌زمانی و بازیابی موفق، و تأیید عملی محیط آزمایشی. هنوز هیچ‌یک از مراحل اجرایی فوق انجام نشده‌اند.
