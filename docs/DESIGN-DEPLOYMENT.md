@@ -84,3 +84,16 @@ location ^~ /queue/ {
 - نسخه مشخص image، یک instance، volume پایدار SQLite، healthcheck و restart policy؛ bind محلی یا شبکه خصوصی سرویس.
 - HTTPS معتبر، حداقل دسترسی، محدودیت اندازه درخواست و لاگ بدون راز.
 - بکاپ آنلاین و تست بازیابی، ارائه دستورهای deployment/rollback بعد از ساخت Docker Compose واقعی؛ برنامه هیچ رمز پیش‌فرض ندارد.
+
+## Docker و چرخه انتشار
+
+قرارداد مورد انتظار برای نسخه اجرایی (هنوز ارائه نشده است):
+
+- Dockerfile چندمرحله‌ای: ساخت React و Go و بسته‌بندی سرویس در runtime کوچک با کاربر غیر root؛ SQLite روی volume پایدار، خارج از لایه image.
+- Compose تولید از image نسخه‌دار `ghcr.io/metasina3/i2p-queue:vX.Y.Z` استفاده کند؛ یک instance، healthcheck و restart policy. نام دقیق image tag در اولین Release ثبت می‌شود.
+- `.env.example` در مخزن؛ فایل `.env` واقعی فقط روی میزبان و با دسترسی محدود. `ADMIN_USERNAME` و `ADMIN_PASSWORD` برای bootstrap نخست تعیین شوند. رمزها build-time نیستند. نسخه image و تنظیمات آدرس/port و secretهای دیگر به‌صورت جداگانه مستند شوند.
+- برای استقرار، پس از انتخاب نسخه موجود و تنظیم .env، دستورهای استاندارد `docker compose pull` و `docker compose up -d`؛ بدون نیاز به clone یا build کل سورس در سرور در صورت دریافت فایل‌های استقرار Release.
+- GitHub Actions: روی PR و push آزمون و build؛ روی tag نسخه معتبر پس از موفقیت آزمون‌ها، push ایمیج به GitHub Container Registry (GHCR) با GITHUB_TOKEN و مجوز package write در job انتشار؛ برچسب OCI مرتبط با مخزن و نسخه، image tag ثابت و SHA/digest ثبت شود.
+- GitHub Release شامل نسخه، تغییرات، دستور pull، compose و .env.example قابل دانلود و راهنمای proxy / backup / rollback. هیچ .env واقعی، SQLite اجرایی، رمز یا کلید در artifact منتشر نشود.
+- بررسی شود package GHCR عمومی و به مخزن متصل است؛ اگر انتشار نخست package را خصوصی ایجاد کرد، visibility به‌صورت جداگانه طبق درخواست صاحب پروژه روی public تنظیم و pull بدون احراز هویت آزمایش شود.
+- از deploy صرفاً با latest خودداری شود؛ نسخه قابل شناسایی برای rollback نگه‌داری و backup قبل از migration تهیه شود.
