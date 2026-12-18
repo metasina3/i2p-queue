@@ -1,0 +1,231 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+
+const administrator = process.env.TEST_ADMIN_USERNAME ?? 'qa-admin'
+const adminPassword = process.env.TEST_ADMIN_PASSWORD ?? 'synthetic-only-admin'
+const staffPassword = 'synthetic-engineering-01'
+const staffRotation = 'synthetic-engineering-02'
+const labels = ['دانشکده فنی و مهندسی', 'دانشکده علوم پایه', 'دانشکده کشاورزی', 'دانشکده ادبیات', 'دانشکده اقتصاد', 'دانشکده منابع طبیعی']
+const shotDir = process.env.TEST_SCREENSHOTS
+
+async function snapshot(page: Page, name: string) {
+  if (!shotDir) return
+  await page.evaluate(() => document.fonts.ready)
+  await mkdir(shotDir, { recursive: true })
+  await page.screenshot({ path: join(shotDir, name + '.png'), fullPage: true, animations: 'disabled' })
+}
+
+async function assertLayout(page: Page) {
+  const size = await page.evaluate(() => ({
+    width: innerWidth, actual: document.documentElement.scrollWidth,
+    rtl: document.documentElement.dir, lang: document.documentElement.lang,
+    loadedFont: document.fonts.check('16px "Vazirmatn Variable"', 'دانشکده'),
+  }))
+  expect(size).toMatchObject({ rtl: 'rtl', lang: 'fa', loadedFont: true })
+  expect(size.actual).toBeLessThanOrEqual(size.width)
+}
+
+test('Persian queue lifecycle, real-time recovery and all three interfaces', async ({ browser, baseURL }) => {
+  const origin = new URL(baseURL!).origin
+  const desktop = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: process.env.TEST_ALLOW_SELF_SIGNED === 'true' })
+  const staffContext = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: process.env.TEST_ALLOW_SELF_SIGNED === 'true' })
+  const tvContext = await browser.newContext({ baseURL, viewport: { width: 1920, height: 1080 }, ignoreHTTPSErrors: process.env.TEST_ALLOW_SELF_SIGNED === 'true' })
+  const mobile = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, reducedMotion: 'reduce', ignoreHTTPSErrors: process.env.TEST_ALLOW_SELF_SIGNED === 'true' })
+  const errors: string[] = []
+  for (const context of [desktop, staffContext, tvContext, mobile]) {
+    context.on('page', page => {
+      page.on('pageerror', err => errors.push(err.message))
+      page.on('console', message => {
+        if (message.type() === 'error' && /Content Security Policy|Mixed Content/.test(message.text())) errors.push(message.text())
+      })
+    })
+  }
+  try {
+    const admin = await desktop.newPage()
+    await admin.goto('admin')
+    await expect(admin.getByRole('heading', { name: 'ورود مدیر' })).toBeVisible()
+    await snapshot(admin, 'admin-login')
+    await admin.getByLabel('نام کاربری').fill(administrator)
+    await admin.getByLabel('رمز عبور').fill(adminPassword)
+    await admin.getByRole('button', { name: 'ورود', exact: true }).click()
+    await expect(admin.getByText('ارتباط برقرار است')).toBeVisible()
+    const headers = { Origin: origin }
+    const adminSession = (await desktop.cookies()).find(c => c.name === 'i2p_queue_session')!
+    expect(adminSession).toMatchObject({ httpOnly: true, sameSite: 'Strict', secure: origin.startsWith('https:'), path: new URL(baseURL!).pathname.replace(/\/$/, '') || '/' })
+    const unauth = await tvContext.request.get('api/admin/faculties')
+    expect(unauth.status()).toBe(401)
+    const rejected = await desktop.request.post('api/admin/faculties', { data: {}, headers: { Origin: 'https://other.example.test' } })
+    expect(rejected.status()).toBe(403)
+
+    await admin.getByRole('button', { name: 'افزودن دانشکده' }).click()
+    await snapshot(admin, 'admin-faculty-create')
+    await admin.getByLabel('نام دانشکده').fill(labels[0])
+    await admin.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
+    await admin.getByRole('button', { name: 'افزودن', exact: true }).click()
+    await expect(admin.getByText(labels[0], { exact: true })).toBeVisible()
+
+    for (const [index, name] of labels.entries()) {
+      if (index === 0) continue
+      const response = await desktop.request.post('api/admin/faculties', { headers, data: {
+        name, position: index + 1, password: `synthetic-faculty-${index}-password`, expected_revision: 0, operation_id: crypto.randomUUID(),
+      } })
+      expect(response.status()).toBe(200)
+    }
+    await expect(admin.locator('.faculty-row')).toHaveCount(6)
+    await assertLayout(admin)
+    await snapshot(admin, 'admin-dashboard')
+
+    const tv = await tvContext.newPage()
+    await tv.goto(baseURL!)
+    await expect(tv.getByText('ارتباط برقرار است')).toBeVisible()
+    await expect(tv.locator('.ticket')).toHaveCount(6)
+    await expect(tv.locator('.ticket strong').first()).toHaveText('—')
+    await assertLayout(tv)
+    expect(await tv.locator('.ticket').last().evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(1010)
+    await snapshot(tv, 'tv-idle-1080')
+    const wide = await tvContext.newPage()
+    await wide.setViewportSize({ width: 3840, height: 2160 })
+    await wide.goto(baseURL!)
+
+    const staff = await staffContext.newPage()
+    await staff.goto('staff')
+    await expect(staff.getByRole('heading', { name: 'ورود منشی' })).toBeVisible()
+    await snapshot(staff, 'staff-login')
+    await staff.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
+    await staff.getByRole('button', { name: 'ورود', exact: true }).click()
+    await expect(staff.getByRole('heading', { name: labels[0] })).toBeVisible()
+    await expect(staff.getByRole('button', { name: 'ورود به جلسه' })).toBeDisabled()
+    expect((await staffContext.request.get('api/admin/faculties')).status()).toBe(403)
+
+    const engineering = tv.locator('.ticket').filter({ hasText: labels[0] })
+    const started = Date.now()
+    await staff.getByRole('button', { name: 'نوبت بعدی' }).click()
+    await expect(engineering).toHaveClass(/state-called/)
+    const latency = Date.now() - started
+    console.log(`Observed first call (click to TV assertion): ${latency}ms`)
+    await expect(engineering.locator('strong')).toHaveText('۱')
+    await expect(engineering.locator('strong')).toHaveClass(/new-call/)
+    await staff.getByRole('button', { name: 'ورود به جلسه' }).click()
+    await expect(engineering).toHaveClass(/state-presenting/)
+    await expect(engineering.locator('strong')).toHaveText('۱')
+
+    const science = (await (await desktop.request.get('api/admin/faculties')).json())[1]
+    expect((await desktop.request.post(`api/admin/faculties/${science.faculty_id}/actions`, { headers, data: {
+      action: 'next', expected_revision: science.revision, operation_id: crypto.randomUUID(),
+    } })).status()).toBe(200)
+    await expect(tv.locator('.ticket.state-called')).toHaveCount(1)
+    await expect(wide.locator('.ticket.state-presenting')).toHaveCount(1)
+    await assertLayout(wide)
+    expect(await wide.locator('.ticket').last().evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(2040)
+    await snapshot(tv, 'tv-mixed-1080')
+    await snapshot(wide, 'tv-mixed-4k')
+    await assertLayout(staff)
+    await snapshot(staff, 'staff-panel')
+
+    const mobileStaff = await mobile.newPage()
+    await mobileStaff.goto('staff')
+    await expect(mobileStaff.getByRole('heading', { name: 'ورود منشی' })).toBeVisible()
+    await assertLayout(mobileStaff)
+    await snapshot(mobileStaff, 'mobile-staff-login')
+    await mobileStaff.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
+    await mobileStaff.getByRole('button', { name: 'ورود', exact: true }).click()
+    await expect(mobileStaff.getByRole('heading', { name: labels[0] })).toBeVisible()
+    await assertLayout(mobileStaff)
+    await snapshot(mobileStaff, 'mobile-staff-panel')
+    const mobileTv = await mobile.newPage()
+    await mobileTv.goto(baseURL!)
+    await expect(mobileTv.locator('.ticket')).toHaveCount(6)
+    await assertLayout(mobileTv)
+    await snapshot(mobileTv, 'mobile-tv')
+
+    await tvContext.setOffline(true)
+    await staffContext.setOffline(true)
+    await expect(tv.getByText('اتصال قطع شده')).toBeVisible()
+    await expect(staff.getByText('اتصال قطع شده')).toBeVisible()
+    await expect(staff.getByRole('button', { name: 'نوبت بعدی' })).toBeDisabled()
+    await expect(engineering.locator('strong')).toHaveText('۱')
+    await snapshot(tv, 'tv-disconnected')
+    await snapshot(staff, 'staff-disconnected')
+    await mobileStaff.getByRole('button', { name: 'نوبت بعدی' }).click()
+    await expect(mobileStaff.getByRole('dialog')).toBeVisible()
+    await mobileStaff.getByRole('dialog').getByRole('button', { name: 'نوبت بعدی' }).click()
+    await expect(mobileStaff.locator('.counter strong')).toHaveText('۲')
+    await tvContext.setOffline(false)
+    await staffContext.setOffline(false)
+    await expect(tv.getByText('ارتباط برقرار است')).toBeVisible()
+    await expect(engineering.locator('strong')).toHaveText('۲')
+    await expect(engineering.locator('strong')).not.toHaveClass(/new-call/)
+    await expect(staff.locator('.counter strong')).toHaveText('۲')
+    await snapshot(tv, 'tv-reconnected')
+
+    // Let the real server commit, then drop the response before the browser sees it.
+    await staff.route('**/api/staff/actions', async route => {
+      const upstream = await route.fetch()
+      expect(upstream.ok()).toBeTruthy()
+      await route.abort()
+    }, { times: 1 })
+    await staff.getByRole('button', { name: 'نوبت بعدی' }).click()
+    await staff.getByRole('dialog').getByRole('button', { name: 'نوبت بعدی' }).click()
+    await expect(engineering.locator('strong')).toHaveText('۳')
+    await expect(staff.getByText('تغییر ثبت شد')).toBeVisible()
+    await expect(mobileStaff.locator('.counter strong')).toHaveText('۳')
+    await staff.getByRole('button', { name: 'بازگردانی آخرین تغییر' }).click()
+    await expect(engineering.locator('strong')).toHaveText('۲')
+
+    const staffRow = admin.locator('.faculty-row').filter({ hasText: labels[0] })
+    await staffRow.getByRole('button', { name: 'ویرایش' }).click()
+    await snapshot(admin, 'admin-faculty-edit')
+    await admin.getByLabel('ترتیب نمایش').fill('۱۲')
+    await admin.getByRole('button', { name: 'ذخیره' }).click()
+    await expect(admin.locator('.faculty-row').last()).toContainText(labels[0])
+    await staffRow.getByRole('button', { name: 'تغییر رمز' }).click()
+    await admin.getByLabel('رمز جدید').fill(staffRotation)
+    await admin.getByRole('button', { name: 'ذخیره' }).click()
+    await expect(staff.getByRole('heading', { name: 'ورود منشی' })).toBeVisible()
+    await expect(mobileStaff.getByRole('heading', { name: 'ورود منشی' })).toBeVisible()
+    await staff.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
+    await staff.getByRole('button', { name: 'ورود', exact: true }).click()
+    await expect(staff.getByText('رمز دانشکده درست نیست')).toBeVisible()
+    await staff.getByLabel('رمز دانشکده', { exact: true }).fill(staffRotation)
+    await staff.getByRole('button', { name: 'ورود', exact: true }).click()
+    await expect(staff.locator('.counter strong')).toHaveText('۲')
+
+    await staffRow.getByRole('button', { name: 'نوبت', exact: true }).click()
+    await admin.getByRole('button', { name: 'بازنشانی شمارنده', exact: true }).click()
+    await admin.getByRole('dialog').getByRole('button', { name: 'بازنشانی شمارنده' }).click()
+    await expect(engineering.locator('strong')).toHaveText('—')
+    await admin.getByRole('button', { name: 'بستن', exact: true }).click()
+    await staffRow.getByRole('button', { name: 'ویرایش' }).click()
+    await admin.getByRole('checkbox', { name: 'نمایش دانشکده و دسترسی منشی فعال باشد' }).uncheck()
+    await admin.getByRole('checkbox', { name: 'حذف از نمایشگر و پایان نشست‌های منشی را تأیید می‌کنم' }).check()
+    await admin.getByRole('button', { name: 'ذخیره' }).click()
+    await expect(engineering).toHaveCount(0)
+    await expect(staff.getByRole('heading', { name: 'ورود منشی' })).toBeVisible()
+
+    await admin.getByRole('button', { name: 'تاریخچه نوبت‌ها' }).click()
+    await expect(admin.locator('.events li').first()).toContainText('بازنشانی شمارنده')
+    await snapshot(admin, 'admin-history')
+    const mobileAdmin = await mobile.newPage()
+    await mobileAdmin.goto('admin')
+    await expect(mobileAdmin.getByRole('heading', { name: 'ورود مدیر' })).toBeVisible()
+    await assertLayout(mobileAdmin)
+    await snapshot(mobileAdmin, 'mobile-admin-login')
+    await mobileAdmin.getByLabel('نام کاربری').fill(administrator)
+    await mobileAdmin.getByLabel('رمز عبور').fill(adminPassword)
+    await mobileAdmin.getByRole('button', { name: 'ورود', exact: true }).click()
+    await expect(mobileAdmin.locator('.faculty-row')).toHaveCount(6)
+    await assertLayout(mobileAdmin)
+    await snapshot(mobileAdmin, 'mobile-admin-dashboard')
+    await mobileAdmin.reload()
+    await expect(mobileAdmin.locator('.faculty-row')).toHaveCount(6)
+
+    const publicResponse = await tvContext.request.get('api/public/state')
+    const publicRows = await publicResponse.json()
+    expect(publicRows).toHaveLength(5)
+    expect(Object.keys(publicRows[0]).sort()).toEqual(['faculty_id', 'name', 'number', 'position', 'revision', 'status'])
+    expect(errors).toEqual([])
+  } finally {
+    await Promise.all([desktop.close(), staffContext.close(), tvContext.close(), mobile.close()])
+  }
+})

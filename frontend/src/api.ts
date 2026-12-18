@@ -1,0 +1,68 @@
+export type Role = 'staff' | 'admin'
+export type Status = 'idle' | 'called' | 'presenting'
+export type Action = 'next' | 'present' | 'undo' | 'reset'
+
+export interface PublicFaculty {
+  faculty_id: number
+  name: string
+  position: number
+  number: number
+  status: Status
+  revision: number
+}
+
+export interface Faculty extends PublicFaculty {
+  active: boolean
+  can_undo: boolean
+}
+
+export interface QueueEvent {
+  id: number
+  name: string
+  action: Action
+  number: number
+  status: Status
+  created_at: number
+}
+
+export const numberFormat = new Intl.NumberFormat('fa-IR', { useGrouping: false, numberingSystem: 'arabext' })
+export const fa = (value: number) => numberFormat.format(value)
+export const numberText = (f: PublicFaculty) => f.status === 'idle' ? '—' : fa(f.number)
+export const statusLabel: Record<Status, string> = { idle: 'آماده', called: 'فراخوانده‌شده', presenting: 'در جلسه' }
+export const actionLabel: Record<Action, string> = { next: 'نوبت بعدی', present: 'ورود به جلسه', undo: 'بازگردانی آخرین تغییر', reset: 'بازنشانی شمارنده' }
+
+export const url = (relative = '') => new URL(relative, document.baseURI).pathname
+
+const errorText: Record<string, string> = {
+  unauthorized: 'اطلاعات ورود درست نیست یا نشست پایان یافته است',
+  forbidden: 'دسترسی به این بخش مجاز نیست',
+  stale_revision: 'وضعیت تغییر کرده است. اطلاعات تازه را بررسی کنید',
+  action_unavailable: 'این عملیات در وضعیت فعلی ممکن نیست',
+  credential_in_use: 'این رمز پیش‌تر برای یک دانشکده ثبت شده است',
+  too_many_attempts: 'تعداد تلاش‌ها زیاد است. پنج دقیقه دیگر دوباره امتحان کنید',
+  invalid_input: 'اطلاعات واردشده را بررسی کنید',
+  operation_reused: 'این درخواست پیش‌تر با اطلاعات دیگری ثبت شده است',
+  not_found: 'رکورد پیدا نشد',
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string) {
+    super(errorText[code] ?? 'ارتباط با سامانه برقرار نشد')
+  }
+}
+
+export async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
+  const response = await fetch(url('api/' + path), {
+    method,
+    headers: body && { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new ApiError(response.status, error.code)
+  }
+  return response.status === 204 ? undefined as T : response.json()
+}
+
+export const errorMessage = (err: unknown) => err instanceof ApiError ? err.message : 'ارتباط با سامانه برقرار نشد'

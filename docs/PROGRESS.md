@@ -20,3 +20,12 @@
 - `go test ./...` passed concurrent single-winner tests, replay, transitions, reset authorization, cross-faculty isolation, deactivation, duplicate credentials, SQLite restore, and administrator rotation.
 - Commit reference — this section ships in `feat: implement transactional queue service and authentication`; design baseline `e67ee1b`.
 - Current stage — React interfaces and browser integration. Remaining — browser evidence, container and release verification.
+
+## 3. React interfaces and browser evidence
+
+- Implemented the Persian RTL TV, secretary and administrator interfaces, including live data, presence, offline controls, replay reconciliation, faculty and credential management and queue history.
+- Reviewed the rendered screens against Unslop in pass order. Used a 4 px spacing scale, neutral surfaces, one ink accent and semantic number states, restrained line icons, short Persian copy, local Vazirmatn, logical RTL layouts, focus and touch controls, operational data as the visual, and one short call-only fade that respects reduced motion.
+- Fixed the faculty password field's accessible name after the first real-browser run exposed a label and hint rendered as one name. Chromium passed after the fix. The first call reached the TV assertion in 69 ms on the workspace network.
+- Captured and inspected the 18 indexed screenshots in `docs/QA.md`. Full HD and 4K use six synthetic faculties; staff and administration were exercised at 1440 px and 390 px.
+- Commit reference — queue service `e7f3213`; interface work and QA evidence ship with `feat: deliver Persian queue interfaces and browser acceptance`.
+- Current stage — container, reverse proxy, operations and release verification. Remaining — staging acceptance on event equipment, official branding files and public publication.

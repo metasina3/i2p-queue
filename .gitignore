@@ -25,3 +25,7 @@ backups/
 .DS_Store
 .vscode/
 .idea/
+# Browser test output
+playwright-report/
+test-results/
+.image-qa.*/
