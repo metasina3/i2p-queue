@@ -46,8 +46,9 @@ ENV
   docker run -d --name "$queue" --network "$network" --env-file "$envfile" "$image" >/dev/null
   rm -f -- "$envfile"
   if [[ "$kind" == caddy ]]; then
+    # Only TCP ports are published for this test. Do not advertise a QUIC endpoint.
     {
-      printf '{\n\thttp_port %s\n\thttps_port %s\n\tdefault_sni 127.0.0.1\n\tauto_https disable_redirects\n}\n\n' "$http_port" "$tls_port"
+      printf '{\n\thttp_port %s\n\thttps_port %s\n\tdefault_sni 127.0.0.1\n\tauto_https disable_redirects\n\tservers {\n\t\tprotocols h1 h2\n\t}\n}\n\n' "$http_port" "$tls_port"
       sed -e '/^rooms\.example\.org/,$d' -e "s|^queue.example.org {|https://127.0.0.1:$tls_port {\n  tls /qa/tls.crt /qa/tls.key|" \
         -e "s|127.0.0.1:8080|$queue:8190|" "$repo/deploy/Caddyfile"
       printf '\nhttp://127.0.0.1:%s {\n\tredir %s{uri} 308\n}\n' "$http_port" "$origin"
