@@ -3,7 +3,7 @@
 Read README.md and docs/ROADMAP.md, docs/ARCHITECTURE.md and docs/DESIGN-DEPLOYMENT.md before implementation.
 
 - Preserve the approved narrow scope: a counter and a single current state per faculty. No team registration, personal names, digital waiting list, sound alerts, or additional services unless approved.
-- React + TypeScript frontend, Go backend, SQLite, WebSocket. Keep all routes usable under /queue/; avoid external runtime dependencies on remote fonts or logos.
+- React + TypeScript frontend, Go backend, SQLite, WebSocket. Use runtime PUBLIC_ORIGIN, BASE_PATH (default /queue; allow / and validated custom prefixes), APP_PORT, HOST_PORT, HOST_BIND_ADDRESS via .env and Compose. No hard-coded /queue, origin or port in app routing, assets, API, WebSocket, redirects, cookies or healthcheck; the same image must work without rebuild across the approved paths and ports. Test root and non-root configs and align reverse proxy examples. Avoid external runtime dependencies on remote fonts or logos.
 - Server state is authoritative. Mutations must be authenticated, tenant-scoped, transactional, idempotent and revision-aware. Never claim a mutation succeeded before confirmation. Broadcast only after commit; reconnect with a full snapshot.
 - Public output exposes only allowed faculty state. Use Persian digits with no leading zero, RTL and short Persian copy. Use the Unslop design review workflow, including RTL checks; do not introduce decorative filler.
 - Public repo: never commit live secrets, password hashes, database files, backups, user data or unverified rights-restricted assets. Do not select or change the software license without owner approval.
