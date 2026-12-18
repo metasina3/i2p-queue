@@ -33,7 +33,8 @@ ENV
     [[ $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$hostport/admin") == 404 ]]
   fi
   if [[ "$label" == default ]]; then capture=${TEST_SCREENSHOTS:-}; else capture=; fi
-  TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_SCREENSHOTS="$capture" npm --prefix "$repo/frontend" test
+  TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_SCREENSHOTS="$capture" \
+    TEST_COMPOSE_PROJECT="$project" TEST_COMPOSE_ENV="$envfile" npm --prefix "$repo/frontend" test
   before=$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")
   compose restart queue
   compose up --wait --wait-timeout 60 --pull never
@@ -52,6 +53,22 @@ with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
     assert db.execute("SELECT COUNT(*) FROM faculties").fetchone() == (6,)
     assert db.execute("SELECT COUNT(*) FROM queue_events").fetchone() == (7,)
 PY
+    compose stop queue
+    compose cp "$qa/restored.db" queue:/data/.restore.db
+    queue_container=$(compose ps -aq queue)
+    queue_volume=$(docker inspect "$queue_container" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+    test -n "$queue_volume"
+    docker run --rm --user 0:0 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
+      -v "$queue_volume:/data" --entrypoint sh "$image" -ec '
+        test -s /data/.restore.db
+        chown 10001:10001 /data/.restore.db
+        chmod 600 /data/.restore.db
+        rm -f /data/queue.db-wal /data/queue.db-shm
+        mv /data/.restore.db /data/queue.db
+      '
+    compose run --rm --no-deps queue revoke-sessions
+    compose up --wait --wait-timeout 60 --pull never
+    [[ "$before" == "$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")" ]]
   fi
   compose down --volumes
   printf 'Verified %s path on APP_PORT=%s and HOST_PORT=%s.\n' "$label" "$appport" "$hostport"

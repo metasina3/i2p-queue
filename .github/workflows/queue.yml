@@ -74,7 +74,7 @@ jobs:
             -t "ghcr.io/$GITHUB_REPOSITORY:$GITHUB_REF_NAME" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
             --metadata-file "$RUNNER_TEMP/queue-image.json" .
           digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/queue-image.json")
           printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
@@ -126,7 +126,7 @@ jobs:
           tar -C "$RUNNER_TEMP" -czf "$bundle.tar.gz" "$(basename "$bundle")"
           {
             printf 'Staging and independent acceptance release.\n\n'
-            printf -- '- Source: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Source: `%s`\n' "$(git rev-parse HEAD)"
             printf -- '- Image: `%s:%s`\n' "ghcr.io/$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
             printf -- '- Digest: `%s`\n' "$IMAGE_DIGEST"
             printf -- '- Anonymous pull and browser acceptance passed at the default, nested and root paths.\n'

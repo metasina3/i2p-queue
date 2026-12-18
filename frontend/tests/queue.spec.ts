@@ -9,6 +9,8 @@ const staffRotation = 'synthetic-engineering-02'
 const labels = ['دانشکده فنی و مهندسی', 'دانشکده علوم پایه', 'دانشکده کشاورزی', 'دانشکده ادبیات', 'دانشکده اقتصاد', 'دانشکده منابع طبیعی']
 const shotDir = process.env.TEST_SCREENSHOTS
 
+test.describe.configure({ mode: 'serial' })
+
 async function snapshot(page: Page, name: string) {
   if (!shotDir) return
   await page.evaluate(() => document.fonts.ready)
@@ -228,4 +230,29 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
   } finally {
     await Promise.all([desktop.close(), staffContext.close(), tvContext.close(), mobile.close()])
   }
+})
+
+test('open public screen recovers after the container restarts', async ({ page }) => {
+  const project = process.env.TEST_COMPOSE_PROJECT
+  const envFile = process.env.TEST_COMPOSE_ENV
+  test.skip(!project || !envFile, 'Requires the isolated Compose QA instance')
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const run = promisify(execFile)
+  const compose = (...args: string[]) => run('docker', [
+    'compose', '-p', project!, '--env-file', envFile!, '-f', '../compose.yaml', ...args,
+  ])
+  await page.goto('./')
+  await expect(page.getByText('ارتباط برقرار است')).toBeVisible()
+  const current = page.locator('.ticket.state-called strong')
+  await expect(current).toHaveText('۱')
+  await compose('stop', 'queue')
+  try {
+    await expect(page.getByText('اتصال قطع شده')).toBeVisible()
+    await expect(current).toHaveText('۱')
+  } finally {
+    await compose('up', '--wait', '--wait-timeout', '60', '--pull', 'never')
+  }
+  await expect(page.getByText('ارتباط برقرار است')).toBeVisible({ timeout: 20_000 })
+  await expect(current).toHaveText('۱')
 })

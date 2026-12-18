@@ -38,6 +38,17 @@ deploy/verify-image.sh i2p-queue:qa
 
 The test uses disposable containers and databases. Set `TEST_SCREENSHOTS` to an absolute output directory to write PNG captures, or set `CHROMIUM_PATH` to use an installed Chromium. For a fresh staging instance, `TEST_ORIGIN`, `TEST_BASE`, `TEST_ADMIN_USERNAME` and `TEST_ADMIN_PASSWORD` can point the suite to that instance. The lifecycle test creates and changes records, so give it a disposable database.
 
+## Release candidate results
+
+| Check | Result |
+| --- | --- |
+| Go formatting, vet and race tests | Passed |
+| TypeScript and production asset build | Passed |
+| Chromium on Compose at `/queue/`, `/festival/rooms/` and `/` | Two scenarios passed at each path with distinct host and application ports |
+| Browser watching a real container restart | Last state stayed visible, connection fell offline, then the tab recovered automatically |
+| Online backup and Compose restore | SQLite integrity check passed. Freshly opened restored database returned the same queue state after session revocation |
+| Caddy and Nginx | Both example configurations loaded successfully. Full browser lifecycle passed over local HTTPS/WSS through Caddy at `/queue/` and Nginx at `/festival/rooms/` |
+
 ## Verified behavior
 
 - Backend tests cover one winner for concurrent requests at the same revision, stored replay outcomes, queue transitions and undo, access isolation, duplicate passwords, credential revocation, restart and backup recovery.

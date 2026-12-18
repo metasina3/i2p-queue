@@ -69,7 +69,7 @@ Copy the verified file to protected off-host storage before removing the extra c
    queue_volume=$(docker inspect "$queue_container" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
    test -n "$queue_volume"
    queue_image=$(docker inspect "$queue_container" --format '{{.Config.Image}}')
-   docker run --rm --user 0:0 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE \
+   docker run --rm --user 0:0 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
      -v "$queue_volume:/data" --entrypoint sh "$queue_image" -ec '
        test -s /data/.restore.db
        chown 10001:10001 /data/.restore.db

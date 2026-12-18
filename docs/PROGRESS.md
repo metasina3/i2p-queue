@@ -38,3 +38,13 @@
 - `go vet`, `go test -race -count=1 ./...` and the npm production dependency audit passed. Default, nested and root image runs and HTTPS proxy checks are in progress.
 - Commit reference — browser evidence `787e42e`; deployment workflow and operating guide ship with `build: package the queue and gate GHCR releases on acceptance`.
 - Current stage — validate release candidate. Remaining — only publish the tested candidate, verify an anonymous pull, and obtain on-site independent acceptance.
+
+## 5. Release candidate validated locally
+
+- Passed Chromium on the same Compose image at the default path, a nested prefix and the root, with distinct host and application ports. An open TV tab recovered from an actual stop and start at all three paths.
+- Restored the online backup into Compose, revoked restored sessions and compared the resulting state with the pre-restart data. SQLite integrity and queue-history checks passed.
+- Both proxy examples validated. The complete browser lifecycle passed over HTTPS/WSS through Caddy and Nginx in the isolated workspace using local test certificates.
+- Fixed the restore helper's file-owner permission and adjusted the cross-platform image so the final stage runs no target-architecture commands.
+- The previous CI baseline passed in [GitHub Actions](https://github.com/metasina3/i2p-queue/actions/runs/50348119543). This candidate and the published package are independently gated by the same pipeline.
+- Commit reference — deployment pipeline `7bd300f`; corresponding recovery and cross-build changes ship with `test: verify restart and restore in the release container`.
+- Current stage — publishing `v1.0.0` for staging. Remaining — public GHCR verification and Release creation, plus independent acceptance on event equipment.

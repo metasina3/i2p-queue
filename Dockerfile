@@ -14,11 +14,11 @@ WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/i2p-queue .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/i2p-queue . \
+    && install -d -m 0700 /out/data
 
 FROM alpine:3.23
-RUN addgroup -S -g 10001 queue && adduser -S -D -H -u 10001 -G queue queue \
-    && install -d -m 0700 -o queue -g queue /data
+COPY --from=backend --chown=10001:10001 --chmod=0700 /out/data /data
 COPY --from=backend /out/i2p-queue /usr/local/bin/i2p-queue
 COPY --from=web /src/dist /app/web
 COPY --from=web /src/node_modules/@fontsource-variable/vazirmatn/LICENSE /app/licenses/vazirmatn.txt
