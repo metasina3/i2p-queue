@@ -45,7 +45,11 @@
 ## مرحله ۴ — بسته اجرایی
 
 - [ ] Dockerfile چندمرحله‌ای، Docker Compose با volume پایدار، healthcheck و restart policy
-- [ ] راهنمای تنظیم متغیرهای محیطی و ایجاد رمز مدیر بدون رمز پیش‌فرض
+- [ ] فایل `.env.example` بدون اطلاعات حساس؛ راه‌اندازی حساب مدیر از ADMIN_USERNAME و ADMIN_PASSWORD در `.env` محلی، بدون رمز پیش‌فرض یا بازنویسی ناخواسته حساب در restart
+- [ ] تست راه‌اندازی مدیر در SQLite خالی، login نام کاربری + رمز، restart بدون reset و رویه امن تغییر رمز
+- [ ] Docker Compose مصرف‌کننده image منتشرشده، با volume SQLite و متغیرهای محیطی زمان اجرا؛ بدون نیاز به build روی سرور
+- [ ] GitHub Actions برای ساخت و آزمون image، انتشار نسخه‌های semantic version و GitHub Release در GHCR با مقصد `ghcr.io/metasina3/i2p-queue`؛ بررسی public بودن package و pull بدون login
+- [ ] مستند نسخه ثابت و digest برای استقرار و rollback؛ عدم تزریق رمز یا دیتابیس به image
 - [ ] نمونه تنظیمات مستقل Caddy و Nginx، شامل prefix /queue/ و WebSocket upgrade
 - [ ] راهنمای نصب، به‌روزرسانی، بکاپ آنلاین SQLite، بازیابی آزمایشی و rollback
 - [ ] CI برای lint/typecheck، تست‌های Go و React و ساخت تصویر
