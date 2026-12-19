@@ -5,6 +5,7 @@ export type Action = 'next' | 'present' | 'undo' | 'reset'
 export interface PublicFaculty {
   faculty_id: number
   name: string
+  presentation_room?: string
   position: number
   number: number
   status: Status
@@ -33,6 +34,8 @@ export interface QueueEvent {
 
 export const numberFormat = new Intl.NumberFormat('fa-IR', { useGrouping: false, numberingSystem: 'arabext' })
 export const fa = (value: number) => numberFormat.format(value)
+// Convert individual digits so a room identifier such as 007 keeps its zeros.
+export const roomText = (room: string) => room.replace(/[0-9٠-٩]/g, digit => fa(digit.charCodeAt(0) & 15))
 export const numberText = (f: PublicFaculty) => f.status === 'idle' ? '—' : fa(f.number)
 export const statusLabel: Record<Status, string> = { idle: 'آماده', called: 'فراخوانده‌شده', presenting: 'در جلسه' }
 export const actionLabel: Record<Action, string> = { next: 'نوبت بعدی', present: 'ورود به جلسه', undo: 'بازگردانی آخرین تغییر', reset: 'بازنشانی شمارنده' }

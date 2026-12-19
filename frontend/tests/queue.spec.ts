@@ -6,6 +6,9 @@ const administrator = process.env.TEST_ADMIN_USERNAME ?? 'qa-admin'
 const adminPassword = process.env.TEST_ADMIN_PASSWORD ?? 'synthetic-only-admin'
 const staffPassword = 'synthetic-engineering-01'
 const staffRotation = 'synthetic-engineering-02'
+const initialRoom = 'اتاق ۰۰۷'
+const editedRoom = 'اتاق کنفرانس ۰۲'
+const reconnectedRoom = 'سالن جلسات ۰۳'
 const labels = ['دانشکده فنی و مهندسی', 'دانشکده علوم پایه', 'دانشکده کشاورزی', 'دانشکده ادبیات', 'دانشکده اقتصاد', 'دانشکده منابع طبیعی']
 const shotDir = process.env.TEST_SCREENSHOTS
 
@@ -61,16 +64,21 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     expect(rejected.status()).toBe(403)
 
     await admin.getByRole('button', { name: 'افزودن دانشکده' }).click()
-    await snapshot(admin, 'admin-faculty-create')
+    const roomInput = admin.getByLabel('محل ارائه / اتاق')
+    await expect(roomInput).toHaveValue('اتاق ')
     await admin.getByLabel('نام دانشکده').fill(labels[0])
+    await roomInput.fill('اتاق 007')
+    await snapshot(admin, 'admin-faculty-create')
     await admin.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
     await admin.getByRole('button', { name: 'افزودن', exact: true }).click()
     await expect(admin.getByText(labels[0], { exact: true })).toBeVisible()
+    const staffRow = admin.locator('.faculty-row').filter({ hasText: labels[0] })
+    await expect(staffRow.locator('.faculty-room')).toHaveText(initialRoom)
 
     for (const [index, name] of labels.entries()) {
       if (index === 0) continue
       const response = await desktop.request.post('api/admin/faculties', { headers, data: {
-        name, position: index + 1, password: `synthetic-faculty-${index}-password`, expected_revision: 0, operation_id: crypto.randomUUID(),
+        name, position: index + 1, ...(index === 1 ? { presentation_room: 'سالن علوم ٠٠٢' } : {}), password: `synthetic-faculty-${index}-password`, expected_revision: 0, operation_id: crypto.randomUUID(),
       } })
       expect(response.status()).toBe(200)
     }
@@ -83,6 +91,8 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(tv.getByText('ارتباط برقرار است')).toBeVisible()
     await expect(tv.locator('.ticket')).toHaveCount(6)
     await expect(tv.locator('.ticket strong').first()).toHaveText('—')
+    await expect(tv.locator('.ticket').nth(1).locator('.tv-room')).toHaveText('سالن علوم ۰۰۲')
+    await expect(tv.locator('.ticket').nth(2).locator('.tv-room')).toHaveCount(0)
     await assertLayout(tv)
     expect(await tv.locator('.ticket').last().evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(1010)
     await snapshot(tv, 'tv-idle-1080')
@@ -98,9 +108,12 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await staff.getByRole('button', { name: 'ورود', exact: true }).click()
     await expect(staff.getByRole('heading', { name: labels[0] })).toBeVisible()
     await expect(staff.getByRole('button', { name: 'ورود به جلسه' })).toBeDisabled()
+    await expect(staff.locator('.staff-room')).toHaveText(initialRoom)
+    await expect(staff.getByLabel('محل ارائه / اتاق')).toHaveCount(0)
     expect((await staffContext.request.get('api/admin/faculties')).status()).toBe(403)
 
     const engineering = tv.locator('.ticket').filter({ hasText: labels[0] })
+    await expect(engineering.locator('.tv-room')).toHaveText(initialRoom)
     const started = Date.now()
     await staff.getByRole('button', { name: 'نوبت بعدی' }).click()
     await expect(engineering).toHaveClass(/state-called/)
@@ -111,6 +124,18 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await staff.getByRole('button', { name: 'ورود به جلسه' }).click()
     await expect(engineering).toHaveClass(/state-presenting/)
     await expect(engineering.locator('strong')).toHaveText('۱')
+
+    await staffRow.getByRole('button', { name: 'ویرایش' }).click()
+    await expect(roomInput).toHaveValue('اتاق 007')
+    await roomInput.fill('اتاق کنفرانس ٠٢')
+    await snapshot(admin, 'admin-faculty-edit')
+    await admin.getByRole('button', { name: 'ذخیره' }).click()
+    await expect(staffRow.locator('.faculty-room')).toHaveText(editedRoom)
+    await expect(staff.locator('.staff-room')).toHaveText(editedRoom)
+    await expect(engineering.locator('.tv-room')).toHaveText(editedRoom)
+    await expect(engineering).toHaveClass(/state-presenting/)
+    await expect(engineering.locator('strong')).toHaveText('۱')
+    await expect(engineering.locator('.new-call')).toHaveCount(0)
 
     const science = (await (await desktop.request.get('api/admin/faculties')).json())[1]
     expect((await desktop.request.post(`api/admin/faculties/${science.faculty_id}/actions`, { headers, data: {
@@ -133,6 +158,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await mobileStaff.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
     await mobileStaff.getByRole('button', { name: 'ورود', exact: true }).click()
     await expect(mobileStaff.getByRole('heading', { name: labels[0] })).toBeVisible()
+    await expect(mobileStaff.locator('.staff-room')).toHaveText(editedRoom)
     await assertLayout(mobileStaff)
     await snapshot(mobileStaff, 'mobile-staff-panel')
     const mobileTv = await mobile.newPage()
@@ -149,6 +175,14 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(engineering.locator('strong')).toHaveText('۱')
     await snapshot(tv, 'tv-disconnected')
     await snapshot(staff, 'staff-disconnected')
+    await staffRow.getByRole('button', { name: 'ویرایش' }).click()
+    await roomInput.fill('سالن جلسات 03')
+    await admin.getByRole('button', { name: 'ذخیره' }).click()
+    await expect(mobileStaff.locator('.staff-room')).toHaveText(reconnectedRoom)
+    await expect(mobileStaff.locator('.counter strong')).toHaveText('۱')
+    await expect(engineering.locator('.tv-room')).toHaveText(editedRoom)
+    await expect(staff.locator('.staff-room')).toHaveText(editedRoom)
+    await expect(engineering.locator('strong')).toHaveText('۱')
     await mobileStaff.getByRole('button', { name: 'نوبت بعدی' }).click()
     await expect(mobileStaff.getByRole('dialog')).toBeVisible()
     await mobileStaff.getByRole('dialog').getByRole('button', { name: 'نوبت بعدی' }).click()
@@ -159,6 +193,8 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(engineering.locator('strong')).toHaveText('۲')
     await expect(engineering.locator('strong')).not.toHaveClass(/new-call/)
     await expect(staff.locator('.counter strong')).toHaveText('۲')
+    await expect(engineering.locator('.tv-room')).toHaveText(reconnectedRoom)
+    await expect(staff.locator('.staff-room')).toHaveText(reconnectedRoom)
     await snapshot(tv, 'tv-reconnected')
 
     // Let the real server commit, then drop the response before the browser sees it.
@@ -175,9 +211,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await staff.getByRole('button', { name: 'بازگردانی آخرین تغییر' }).click()
     await expect(engineering.locator('strong')).toHaveText('۲')
 
-    const staffRow = admin.locator('.faculty-row').filter({ hasText: labels[0] })
     await staffRow.getByRole('button', { name: 'ویرایش' }).click()
-    await snapshot(admin, 'admin-faculty-edit')
     await admin.getByLabel('ترتیب نمایش').fill('۱۲')
     await admin.getByRole('button', { name: 'ذخیره' }).click()
     await expect(admin.locator('.faculty-row').last()).toContainText(labels[0])
@@ -226,7 +260,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     const publicResponse = await tvContext.request.get('api/public/state')
     const publicRows = await publicResponse.json()
     expect(publicRows).toHaveLength(5)
-    expect(Object.keys(publicRows[0]).sort()).toEqual(['faculty_id', 'name', 'number', 'position', 'revision', 'status'])
+    expect(Object.keys(publicRows[0]).sort()).toEqual(['faculty_id', 'name', 'number', 'position', 'presentation_room', 'revision', 'status'])
     expect(errors).toEqual([])
   } finally {
     await Promise.all([desktop.close(), staffContext.close(), tvContext.close(), mobile.close()])

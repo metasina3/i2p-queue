@@ -3,7 +3,7 @@ import './styles.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
-import { api, ApiError, errorMessage, url, type Action, type Faculty, type Role } from './api'
+import { api, ApiError, errorMessage, roomText, url, type Action, type Faculty, type Role } from './api'
 import { ConfirmQueue, Connection, Counter, Feedback, Header, QueueControls } from './common'
 import { useCommand, useLive } from './live'
 import { PasswordReveal } from './access'
@@ -67,7 +67,11 @@ function Staff({ expired, logout }: { expired: () => void, logout: () => void })
   return <>
     <Header logout={logout} />
     <main className="staff">
-      <header className="page-title"><div><p>پنل منشی</p><h1>{f ? <bdi>{f.name}</bdi> : 'نوبت ارائه'}</h1></div><Connection link={link} /></header>
+      <header className="page-title">
+        <div><p>پنل منشی</p><h1>{f ? <bdi>{f.name}</bdi> : 'نوبت ارائه'}</h1>
+          {f?.presentation_room && <p className="staff-room"><bdi>{roomText(f.presentation_room)}</bdi></p>}
+        </div><Connection link={link} />
+      </header>
       {f && <div className="staff-work">
         <Counter faculty={f} />
         <section className="staff-actions" aria-label="کنترل نوبت">

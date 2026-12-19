@@ -105,6 +105,8 @@ img.brand-mark { border: 0; object-fit: contain; }
 .page-title { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-block-end: 24px; }
 .page-title h1 { overflow-wrap: anywhere; }
 .page-title p { color: var(--secondary); margin-block-end: 4px; }
+.page-title .staff-room { margin-block: 4px 0; overflow-wrap: anywhere; }
+.room-hint { margin-block-start: -12px; }
 .staff-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 24px; align-items: start; }
 .state-called { --tone: var(--called); --tone-bg: var(--called-bg); }
 .state-presenting { --tone: var(--presenting); --tone-bg: var(--presenting-bg); }
@@ -146,6 +148,7 @@ img.brand-mark { border: 0; object-fit: contain; }
 .faculty-row { border-block-start: 1px solid var(--rule); }
 .faculty-name { overflow-wrap: anywhere; min-inline-size: 0; }
 .faculty-name strong, .faculty-name small { display: block; }
+.faculty-name > small { white-space: nowrap; }
 .table-number, .faculty-table-head > :nth-child(3) { text-align: end; padding-inline-end: 12px; }
 .row-actions { display: flex; gap: 4px; inline-size: 238px; justify-content: start; }
 .row-actions button { padding-inline: 12px; font-size: .875rem; white-space: nowrap; }

@@ -21,6 +21,12 @@ const names = [
   'دانشکده هنرهای کاربردی',
   'دانشکده محیط زیست',
 ]
+const rooms = [
+  'اتاق 101', 'اتاق ١٠٢', 'سالن جلسات', 'اتاق 104',
+  'اتاق 201', 'اتاق کنفرانس', 'اتاق 203', 'اتاق 204',
+  'اتاق 301', 'اتاق 302', 'سالن ارائه', 'اتاق 004',
+  'سالن شماره ۵', 'Lab A / 010', '', 'سالن همایش‌های میان‌رشته‌ای و ارائه پژوهش دانشگاه ارومیه، ساختمان شمالی',
+]
 const sizes = [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }]
 const numbers = new Intl.NumberFormat('fa-IR', { useGrouping: false, numberingSystem: 'arabext' })
 
@@ -36,15 +42,30 @@ async function readBoard(page: Page) {
       const { x, y, right, bottom } = range.getBoundingClientRect()
       return { x, y, right, bottom, fontSize: Number.parseFloat(getComputedStyle(element).fontSize) }
     }
+    function digits(element: Element) {
+      const bounds = text(element)
+      const css = getComputedStyle(element)
+      const canvas = document.createElement('canvas').getContext('2d')!
+      canvas.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
+      const metrics = canvas.measureText(element.textContent ?? '')
+      // Range includes the font's unused ascent and descent. Test the actual ink.
+      const baseline = bounds.y + metrics.fontBoundingBoxAscent
+      return { ...bounds, y: baseline - metrics.actualBoundingBoxAscent, bottom: baseline + metrics.actualBoundingBoxDescent }
+    }
     return {
       board: rect(document.querySelector('.tv-board')!),
       viewport: { width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight },
       status: rect(document.querySelector('.tv-status')!),
-      cards: Array.from(document.querySelectorAll('.ticket'), card => ({
-        ...rect(card),
-        name: text(card.querySelector('h2')!),
-        number: text(card.querySelector('strong')!),
-      })),
+      cards: Array.from(document.querySelectorAll('.ticket'), card => {
+        const room = card.querySelector('.tv-room')
+        return {
+          ...rect(card),
+          name: text(card.querySelector('h2')!),
+          room: room ? text(room) : null,
+          field: rect(card.querySelector('.tv-number')!),
+          number: digits(card.querySelector('strong')!),
+        }
+      }),
     }
   })
 }
@@ -65,15 +86,23 @@ async function assertBoard(page: Page, count: number) {
   for (const [index, card] of cards.entries()) {
     expect(Math.abs(card.height - cards[0].height)).toBeLessThan(1)
     expect(Math.abs(card.width - cards[0].width)).toBeLessThan(1)
-    for (const label of [card.name, card.number]) {
-      expect(label.x).toBeGreaterThanOrEqual(card.x - 1)
-      expect(label.right).toBeLessThanOrEqual(card.right + 1)
-      expect(label.y).toBeGreaterThanOrEqual(card.y - 1)
-      expect(label.bottom).toBeLessThanOrEqual(card.bottom + 1)
+    for (const label of [card.name, ...(card.room ? [card.room] : []), card.number]) {
+      const context = `faculty ${index + 1} of ${count} at ${viewport.width}×${viewport.height}`
+      expect(label.x, context).toBeGreaterThanOrEqual(card.x - 1)
+      expect(label.right, context).toBeLessThanOrEqual(card.right + 1)
+      expect(label.y, context).toBeGreaterThanOrEqual(card.y - 1)
+      expect(label.bottom, context).toBeLessThanOrEqual(card.bottom + 1)
     }
-    expect(card.name.bottom).toBeLessThanOrEqual(card.number.y + 1)
-    // The test roster includes a full-length Persian title.
-    expect(card.name.fontSize).toBeGreaterThanOrEqual(viewport.width >= 1920 ? 17 : 10)
+    expect(card.field.height / card.height).toBeGreaterThan(.53)
+    expect(card.field.height / card.height).toBeLessThan(.57)
+    expect(card.name.bottom).toBeLessThanOrEqual(card.field.y + 1)
+    expect(card.number.y).toBeGreaterThanOrEqual(card.field.y - 1)
+    if (card.room) {
+      expect(card.name.bottom).toBeLessThanOrEqual(card.room.y + 1)
+      expect(card.room.bottom).toBeLessThanOrEqual(card.field.y + 1)
+      expect(card.room.fontSize).toBeGreaterThanOrEqual(viewport.width >= 1920 ? 11 : 9)
+    }
+    expect(card.name.fontSize).toBeGreaterThanOrEqual(viewport.width >= 1920 ? 12 : 9)
     for (const other of cards.slice(0, index)) {
       const horizontalOverlap = Math.min(card.right, other.right) - Math.max(card.x, other.x)
       const verticalOverlap = Math.min(card.bottom, other.bottom) - Math.max(card.y, other.y)
@@ -133,11 +162,20 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
 
   async function create(index: number, active: boolean) {
     const faculty = await mutation('api/admin/faculties', 'POST', {
-      name: names[index], active, position: index + 1, expected_revision: 0,
+      name: names[index], presentation_room: rooms[index], active, position: index + 1, expected_revision: 0,
       password: `synthetic-display-${crypto.randomUUID()}`,
     })
     fixtures.set(faculty.position, faculty)
     return faculty
+  }
+
+  async function setRoom(faculty: Faculty, room: string) {
+    const next = await mutation(`api/admin/faculties/${faculty.faculty_id}`, 'PATCH', {
+      expected_revision: faculty.revision, name: faculty.name, position: faculty.position, presentation_room: room,
+    })
+    expect([next.number, next.status, next.can_undo]).toEqual([faculty.number, faculty.status, faculty.can_undo])
+    fixtures.set(next.position, next)
+    return next
   }
 
   async function act(faculty: Faculty, action: Action) {
@@ -203,6 +241,9 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         expect(rows[0]).toEqual([4, 4, 3])
         await expect(fullHD.locator('.ticket').nth(10).getByRole('heading')).toHaveText(names[10])
         await expect(fullHD.locator('.ticket').first().locator('strong')).toHaveText('۲۴')
+        await expect(fullHD.locator('.tv-room').nth(0)).toHaveText('اتاق ۱۰۱')
+        await expect(fullHD.locator('.tv-room').nth(1)).toHaveText('اتاق ۱۰۲')
+        expect((await readBoard(fullHD)).cards[0].room!.fontSize).toBeGreaterThanOrEqual(26)
         for (const page of displays) {
           const border = await page.locator('.ticket').first().evaluate(element => {
             const css = getComputedStyle(element)
@@ -210,8 +251,13 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
           })
           expect(border.width).toBeGreaterThanOrEqual(1)
           expect(border.width).toBeLessThanOrEqual(2)
-          expect(border.color).toBe('rgb(208, 130, 80)')
+          expect(border.color).toBe('rgb(221, 118, 47)')
           expect(border.surface).toBe('rgb(255, 255, 255)')
+          for (const [status, color] of [['called', 'rgb(179, 65, 55)'], ['presenting', 'rgb(42, 112, 78)'], ['idle', 'rgb(227, 232, 229)']]) {
+            const section = page.locator(`.ticket.state-${status} .tv-number`).first()
+            await expect(section).toHaveCSS('background-color', color)
+            if (status !== 'idle') await expect(section.locator('strong')).toHaveCSS('color', 'rgb(255, 255, 255)')
+          }
         }
 
         await expect(fullHD.locator('.tv-status')).toHaveText('ارتباط برقرار است')
@@ -225,6 +271,10 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         await expect(mobile.locator('.ticket')).toHaveCount(11)
         await mobile.evaluate(() => document.fonts.ready)
         expect(await mobile.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+        const mobileBoard = await readBoard(mobile)
+        const lastCard = mobileBoard.cards[10]
+        expect(Math.abs((lastCard.x + lastCard.right) / 2 - 195)).toBeLessThan(1)
+        expect(lastCard.room!.bottom).toBeLessThanOrEqual(lastCard.field.y + 1)
         await capture(mobile, 'tv-board-11-mobile')
         await mobile.close()
 
@@ -251,6 +301,10 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     expect(await animated.evaluate(el => getComputedStyle(el, '::after').animationDuration)).toBe('5.2s')
     expect(await reduced.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none')
     await expect(animated).toHaveText(numbers.format(changed.number))
+    const roomOnly = await setRoom(changed, 'اتاق 007')
+    await expect(fullHD.locator('.tv-room').first()).toHaveText('اتاق ۰۰۷')
+    await expect(animated).not.toHaveClass('new-call')
+    await expect(animated).toHaveText(numbers.format(changed.number))
 
     await context.setOffline(true)
     await expect(fullHD.getByRole('status')).toHaveText('اتصال قطع شده')
@@ -264,12 +318,15 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     await capture(ultraHD, 'tv-board-offline-11-4k')
 
     await setEnabled(fixtures.get(11)!, false)
-    const latest = await act(changed, 'next')
+    const editedOffline = await setRoom(roomOnly, 'سالن جلسات 008')
+    await expect(fullHD.locator('.tv-room').first()).toHaveText('اتاق ۰۰۷')
+    const latest = await act(editedOffline, 'next')
     await context.setOffline(false)
     for (const page of displays) {
       await expect(page.getByRole('status')).toHaveClass('tv-status live')
       await assertBoard(page, 10)
       await expect(page.locator('.ticket').first().locator('strong')).toHaveText(numbers.format(latest.number))
+      await expect(page.locator('.tv-room').first()).toHaveText('سالن جلسات ۰۰۸')
       await expect(page.locator('.new-call')).toHaveCount(0)
     }
     await capture(fullHD, 'tv-board-reconnected-10-1080')
@@ -280,10 +337,12 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
   }
 })
 
-test('TV renders nine Persian digits and the full 80-character name budget', async ({ page }) => {
+test('TV fits nine Persian digits and 80-character faculty and room labels', async ({ page }) => {
   const stressName = 'گ'.repeat(80)
+  const stressRoom = 'W'.repeat(80)
   const faculties: PublicFaculty[] = names.map((name, index) => ({
     faculty_id: index + 1, position: index + 1, name: index === 10 ? stressName : name,
+    presentation_room: index === 10 ? stressRoom : rooms[index],
     status: 'called', number: 987_654_321, revision: 1,
   }))
   await page.routeWebSocket('**/ws', socket => {
@@ -296,6 +355,7 @@ test('TV renders nine Persian digits and the full 80-character name budget', asy
     await assertBoard(page, 16)
     await expect(page.locator('.ticket strong').first()).toHaveText('۹۸۷۶۵۴۳۲۱')
     await expect(page.locator('.ticket').nth(10).getByRole('heading')).toHaveText(stressName)
+    await expect(page.locator('.ticket').nth(10).locator('.tv-room')).toHaveText(stressRoom)
     await expect(page.locator('.new-call')).toHaveCount(0)
   }
 })

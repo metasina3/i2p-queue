@@ -1,18 +1,20 @@
 .tv {
   --tv-field: #f7f6f3;
   --tv-ink: #202834;
-  --tv-muted: #4d5965;
-  --tv-accent: #d08250;
+  --tv-muted: #52616a;
+  --tv-accent: #dd762f;
   --tv-line: #dedbd5;
-  --tv-edge: clamp(16px, 3.333vw, 128px);
-  --tv-gap: clamp(8px, 1.48vmin, 48px);
-  --tv-scale: clamp(12px, 1.48vmin, 48px);
-  --tv-status-space: clamp(48px, 6.67vh, 160px);
+  --tv-called: #b34137;
+  --tv-presenting: #2a704e;
+  --tv-edge: clamp(12px, 2.5vw, 100px);
+  --tv-gap: clamp(8px, 1.85vmin, 40px);
+  --tv-footer: clamp(52px, 8.7vh, 188px);
+  --tv-footer-inset: clamp(12px, 2.22vmin, 48px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   row-gap: var(--tv-gap);
   block-size: 100svh;
-  padding: clamp(16px, 3.33vh, 96px) var(--tv-edge) var(--tv-status-space);
+  padding: 0 var(--tv-edge) var(--tv-footer);
   background: var(--tv-field);
   color: var(--tv-ink);
   font-variant-numeric: tabular-nums;
@@ -23,12 +25,15 @@
   grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
   align-items: center;
   gap: var(--tv-gap);
-  padding-block-end: var(--tv-scale);
+  min-block-size: clamp(58px, 12.4vmin, 268px);
+  margin-inline: calc(-1 * var(--tv-edge));
+  padding-inline: var(--tv-edge);
   border-block-end: 1px solid var(--tv-line);
+  background: #fff;
 }
 
 .tv-header h1 {
-  font-size: clamp(18px, 4.8vmin, 104px);
+  font-size: clamp(18px, 5.2vmin, 112px);
   line-height: 1.35;
   font-weight: 600;
   text-align: center;
@@ -36,13 +41,14 @@
 
 .tv-header img {
   display: block;
-  inline-size: clamp(28px, 6.67vmin, 144px);
-  block-size: clamp(32px, 6.67vmin, 144px);
+  inline-size: clamp(28px, 9.3vmin, 200px);
+  block-size: clamp(32px, 9.3vmin, 200px);
   object-fit: contain;
 }
 
 .tv-header .tv-event-mark {
-  inline-size: clamp(44px, 10.37vmin, 224px);
+  inline-size: clamp(40px, 10.1vmin, 218px);
+  block-size: clamp(36px, 10.1vmin, 218px);
 }
 
 .tv-partner-marks {
@@ -50,7 +56,7 @@
   direction: ltr;
   align-items: center;
   justify-self: end;
-  gap: clamp(4px, 1.48vmin, 32px);
+  gap: clamp(4px, 0.93vmin, 20px);
 }
 
 .tv-board {
@@ -75,31 +81,46 @@
 }
 
 .tv .ticket {
-  --tile-number: #515c66;
-  position: relative;
+  --tile-field: #e3e8e5;
+  --tile-number: #52616a;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1.85fr);
+  grid-template-rows: 45% minmax(0, 1fr);
   flex: 0 0 var(--tv-tile-width, 100%);
   block-size: var(--tv-tile-height, 140px);
   min-inline-size: 0;
   container-type: size;
-  padding: var(--tv-scale);
+  overflow: hidden;
   border: clamp(1px, 0.1vmin, 2px) solid var(--tv-accent);
-  border-radius: clamp(4px, 0.74vmin, 20px);
+  border-radius: clamp(8px, 1.67vmin, 36px);
+  box-shadow: 0 clamp(2px, 0.46vmin, 10px) 0 rgb(66 54 41 / 8%);
   background: #fff;
   color: var(--tv-ink);
   text-align: center;
 }
 
 .tv .ticket.state-called {
-  --tile-number: #963f35;
+  --tile-field: var(--tv-called);
+  --tile-number: #fff;
 }
 
 .tv .ticket.state-presenting {
-  --tile-number: #28614e;
+  --tile-field: var(--tv-presenting);
+  --tile-number: #fff;
 }
 
-.tv-name,
+.tv-info {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-block-size: 0;
+  padding: clamp(4px, 3cqb, 26px) clamp(6px, 4cqi, 36px);
+}
+
+.tv-info.has-room {
+  grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(2px, 1.5cqb, 8px);
+}
+
+.tv-label,
 .tv-number {
   display: grid;
   place-items: center;
@@ -107,25 +128,38 @@
   min-block-size: 0;
 }
 
-.tv-name h2 {
+.tv-label > * {
   max-inline-size: 100%;
-  font-size: min(7.7cqi, 13cqb, 7svmin);
   line-height: 1.28;
-  font-weight: 500;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
+.tv-label h2 {
+  font-size: min(7.5cqi, 14cqb, 7svmin);
+  font-weight: 500;
+}
+
+.tv-room {
+  color: #344755;
+  font-size: min(6.2cqi, 12.5cqb, 5svmin);
+}
+
+.tv-number {
+  position: relative;
+  background: var(--tile-field);
+}
+
 .tv-number strong {
   color: var(--tile-number);
-  font-size: min(40cqb, calc(143cqi / var(--tv-figures)), 25svmin);
+  font-size: min(46cqb, calc(146cqi / var(--tv-figures)), 24svmin);
   line-height: 1.04;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .tv .state-idle .tv-number strong {
-  font-size: min(35cqb, 45cqi, 17svmin);
+  font-size: min(28cqb, 32cqi, 14svmin);
 }
 
 .tv-number strong.new-call::after {
@@ -133,8 +167,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  border-radius: inherit;
-  background: rgb(150 63 53 / 8%);
+  background: rgb(255 255 255 / 12%);
   animation: tv-call-pulse 5.2s ease-in-out both;
 }
 
@@ -152,33 +185,57 @@
   text-align: center;
 }
 
+.tv-legend,
 .tv-status {
   position: fixed;
-  /* The signal stays in the physical bottom-right corner in RTL. */
-  right: var(--tv-edge);
-  bottom: clamp(10px, 1.48vmin, 36px);
+  inset-block-end: var(--tv-footer-inset);
   display: flex;
   align-items: center;
-  gap: 0.5em;
-  padding: 0.33em 0.55em;
-  border-radius: 0.4em;
-  background: #eeece8;
   color: var(--tv-muted);
-  font-size: clamp(14px, 1.67vmin, 42px);
+  font-size: clamp(14px, 1.85vmin, 40px);
   line-height: 1.35;
 }
 
-.tv-status svg {
-  inline-size: 1.2em;
-  block-size: 1.2em;
+.tv-legend {
+  /* The legend and connection indicator occupy the physical corners. */
+  left: var(--tv-edge);
+  direction: ltr;
+  gap: clamp(16px, 2.03vw, 80px);
 }
 
-.tv-status.live {
-  background: #e4ede8;
-  color: #28614e;
+.tv-legend span {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 1em;
 }
+
+.tv-legend span::before {
+  content: '';
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  border-radius: 0.2em;
+  background: var(--legend-color);
+}
+
+.tv-legend-called { --legend-color: var(--tv-called); }
+.tv-legend-presenting { --legend-color: var(--tv-presenting); }
+
+.tv-status {
+  right: var(--tv-edge);
+  gap: 0.5em;
+}
+
+.tv-status svg {
+  inline-size: 1.6em;
+  block-size: 1.6em;
+}
+
+.tv-status.live { color: var(--tv-presenting); }
 
 .tv-status.offline {
+  padding: 0.25em 0.55em;
+  border-radius: 0.4em;
   background: #f6e8e4;
   color: #963f35;
 }
@@ -189,15 +246,16 @@
     min-block-size: 100svh;
   }
 
-  .tv-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-    inline-size: 100%;
-  }
-
+  .tv-grid { inline-size: 100%; }
   .tv .ticket {
-    block-size: clamp(116px, 34vw, 192px);
+    flex-basis: calc((100% - var(--tv-gap)) / 2);
+    block-size: clamp(128px, 42vw, 208px);
   }
+  .tv-legend { display: none; }
+}
+
+@media (max-width: 300px) and (orientation: portrait) {
+  .tv .ticket { flex-basis: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

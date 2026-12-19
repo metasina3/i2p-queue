@@ -1,6 +1,6 @@
 import { Building2, ClipboardList, Download, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { actionLabel, api, ApiError, errorMessage, fa, numberText, statusLabel, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
+import { actionLabel, api, ApiError, errorMessage, fa, numberText, roomText, statusLabel, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
 import { CredentialExport, FacultyAccess } from './access'
 import { useCommand, useLive, type Commands } from './live'
@@ -82,7 +82,11 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
             <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>ترتیب</span><span>شماره جاری</span><span>وضعیت</span><span>مدیریت</span></div>
             <ul aria-label="فهرست دانشکده‌ها">
               {live.faculties.map(f => <li className="faculty-row" key={f.faculty_id}>
-                <div className="faculty-name"><strong><bdi>{f.name}</bdi></strong><small>{f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست</small></div>
+                <div className="faculty-name">
+                  <div><strong><bdi>{f.name}</bdi></strong>
+                    {f.presentation_room && <small className="faculty-room"><bdi>{roomText(f.presentation_room)}</bdi></small>}
+                  </div><small>{f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست</small>
+                </div>
                 <span className="order"><span className="narrow-only">ترتیب </span>{fa(f.position)}</span>
                 <strong className="table-number"><span className="sr-only">شماره جاری </span>{numberText(f)}</strong>
                 <span className={`state-label state-${f.status}`}><i aria-hidden="true" />{statusLabel[f.status]}</span>
@@ -146,8 +150,13 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
     const values = new FormData(e.currentTarget)
     const position = asPosition(String(values.get('position') ?? ''))
     const password = String(values.get('password') ?? '')
+    const room = String(values.get('presentation_room') ?? '')
     if (!editingPassword && position < 1) {
       setFeedback('ترتیب نمایش باید عددی بین ۱ و ۹۹۹۹ باشد')
+      return
+    }
+    if (!editingPassword && [...room.trim()].length > 80) {
+      setFeedback('محل ارائه حداکثر ۸۰ نویسه باشد')
       return
     }
     if (needsPassword && (new TextEncoder().encode(password).length > 128 || password.trim() !== password)) {
@@ -165,7 +174,7 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
       path: editingPassword ? path + '/password' : path,
       method: editor.kind === 'edit' ? 'PATCH' : 'POST',
       data: editingPassword ? { password, expected_revision: revision } : {
-        name: values.get('name'), position, active, confirm: confirmDisable, expected_revision: revision, ...(needsPassword ? { password } : {}),
+        name: values.get('name'), presentation_room: room, position, active, confirm: confirmDisable, expected_revision: revision, ...(needsPassword ? { password } : {}),
       },
       onComplete: close,
     })
@@ -176,6 +185,11 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
     <form className="editor-form" onSubmit={submit}>
       {!editingPassword && <>
         <label>نام دانشکده<input name="name" required maxLength={80} defaultValue={faculty?.name} /></label>
+        <label>محل ارائه / اتاق
+          <input name="presentation_room" dir="auto" defaultValue={editor.kind === 'create' ? 'اتاق ' : faculty?.presentation_room ?? ''}
+            aria-describedby="room-hint" />
+        </label>
+        <small id="room-hint" className="room-hint">اختیاری، مانند «اتاق ۱۰۱» یا «سالن جلسات»</small>
         <label>ترتیب نمایش<input name="position" inputMode="numeric" required maxLength={4} defaultValue={fa(faculty?.position ?? initialPosition)} /></label>
       </>}
       {needsPassword && <div>

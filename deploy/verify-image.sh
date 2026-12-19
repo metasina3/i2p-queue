@@ -53,6 +53,7 @@ with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert db.execute("SELECT COUNT(*) FROM faculties").fetchone() == (6,)
     assert db.execute("SELECT COUNT(*) FROM queue_events").fetchone() == (7,)
+    assert db.execute("SELECT presentation_room FROM faculties WHERE position=12").fetchone() == ("سالن جلسات 03",)
 PY
     compose stop queue
     compose cp "$qa/restored.db" queue:/data/.restore.db

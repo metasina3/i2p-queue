@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { Radio, RadioTower } from 'lucide-react'
-import { numberText, statusLabel, url, type PublicFaculty } from './api'
+import { Radio, Signal } from 'lucide-react'
+import { numberText, roomText, statusLabel, url, type PublicFaculty } from './api'
 import { useLive } from './live'
 import './tv.css'
 
@@ -36,6 +36,27 @@ function fitGrid(count: number, { width, height, gap }: BoardSize) {
   } as CSSProperties
 }
 
+function fitLabel(label: HTMLElement | null) {
+  const slot = label?.parentElement
+  if (!label || !slot) return
+  label.style.removeProperty('font-size')
+  const ceiling = slot.clientHeight
+  const text = document.createRange()
+  text.selectNodeContents(label)
+  if (ceiling === 0 || text.getBoundingClientRect().height <= ceiling) return
+
+  // Fit the measured line breaks using the actual local font and label width.
+  let low = 1
+  let high = Number.parseFloat(getComputedStyle(label).fontSize)
+  for (let step = 0; step < 8; step++) {
+    const probe = (low + high) / 2
+    label.style.fontSize = `${probe}px`
+    if (text.getBoundingClientRect().height <= ceiling) low = probe
+    else high = probe
+  }
+  label.style.fontSize = `${Math.floor(low * 4) / 4}px`
+}
+
 function Ticket({ faculty, pulse, size, count, fontsReady }: {
   faculty: PublicFaculty
   pulse: number | undefined
@@ -44,30 +65,20 @@ function Ticket({ faculty, pulse, size, count, fontsReady }: {
   fontsReady: boolean
 }) {
   const title = useRef<HTMLHeadingElement>(null)
+  const room = useRef<HTMLParagraphElement>(null)
   const value = numberText(faculty)
+  const place = faculty.presentation_room && roomText(faculty.presentation_room)
 
   useLayoutEffect(() => {
-    const heading = title.current
-    const slot = heading?.parentElement
-    if (!heading || !slot) return
-    heading.style.removeProperty('font-size')
-    const ceiling = slot.clientHeight
-    if (ceiling === 0 || heading.getBoundingClientRect().height <= ceiling) return
-
-    // Fit real line breaks and glyphs after the local Persian font loads.
-    let low = 1
-    let high = Number.parseFloat(getComputedStyle(heading).fontSize)
-    for (let step = 0; step < 7; step++) {
-      const probe = (low + high) / 2
-      heading.style.fontSize = `${probe}px`
-      if (heading.getBoundingClientRect().height <= ceiling) low = probe
-      else high = probe
-    }
-    heading.style.fontSize = `${Math.floor(low * 4) / 4}px`
-  }, [faculty.name, size, count, fontsReady])
+    fitLabel(title.current)
+    fitLabel(room.current)
+  }, [faculty.name, place, size, count, fontsReady])
 
   return <li className={`ticket state-${faculty.status}`}>
-    <div className="tv-name"><h2 ref={title}><bdi>{faculty.name}</bdi></h2></div>
+    <div className={`tv-info${place ? ' has-room' : ''}`}>
+      <div className="tv-label"><h2 ref={title}><bdi>{faculty.name}</bdi></h2></div>
+      {place && <div className="tv-label"><p className="tv-room" ref={room}><bdi>{place}</bdi></p></div>}
+    </div>
     <div className="tv-number" style={{ '--tv-figures': value.length } as CSSProperties}>
       <strong key={pulse ?? 0}
         className={pulse === faculty.revision && faculty.status === 'called' ? 'new-call' : undefined}
@@ -120,8 +131,12 @@ export function TV() {
         </ul>
         : <p className="tv-empty">{received ? 'دانشکده فعالی برای نمایش وجود ندارد' : link === 'offline' ? 'وضعیت نوبت‌ها در دسترس نیست' : 'در حال دریافت وضعیت نوبت‌ها'}</p>}
     </div>
+    <div className="tv-legend" aria-label="راهنمای وضعیت نوبت">
+      <span className="tv-legend-called" dir="rtl">فراخوان‌شده</span>
+      <span className="tv-legend-presenting" dir="rtl">در حال ارائه</span>
+    </div>
     <div className={`tv-status ${link}`} role="status">
-      {link === 'live' ? <RadioTower aria-hidden="true" /> : <Radio aria-hidden="true" />}
+      {link === 'live' ? <Signal aria-hidden="true" /> : <Radio aria-hidden="true" />}
       <span className={link === 'offline' ? undefined : 'sr-only'}>{message}</span>
     </div>
   </main>
