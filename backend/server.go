@@ -30,6 +30,7 @@ type server struct {
 	page, staffPage  []byte
 	hub              hub
 	limiter          loginLimiter
+	staffLimiter     loginLimiter
 	inviteLimiter    loginLimiter
 	exportLimiter    loginLimiter
 	sensitiveLimiter loginLimiter
@@ -40,9 +41,10 @@ type server struct {
 func newServer(c config, s *store) (*server, error) {
 	a := &server{
 		config: c, store: s, api: http.NewServeMux(), socketSlots: make(chan struct{}, 128),
-		presence: presence{count: make(map[string]int)},
-		assets:   http.FileServer(http.Dir(filepath.Join(c.webDir, "assets"))),
-		hub:      hub{listeners: make(map[chan struct{}]struct{})},
+		staffLimiter: loginLimiter{perIP: 8, total: 60},
+		presence:     presence{count: make(map[string]int)},
+		assets:       http.FileServer(http.Dir(filepath.Join(c.webDir, "assets"))),
+		hub:          hub{listeners: make(map[chan struct{}]struct{})},
 	}
 	index, err := os.ReadFile(filepath.Join(c.webDir, "index.html"))
 	if err != nil {
@@ -86,6 +88,7 @@ func newServer(c config, s *store) (*server, error) {
 	a.api.HandleFunc("POST /api/staff/password/reveal", a.reveal("staff"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/password/reveal", a.reveal("admin"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/invite", a.manageInvite)
+	a.api.HandleFunc("POST /api/admin/faculties/{id}/invite/show", a.showInvite)
 	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/invite", a.manageInvite)
 	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/sessions", a.revokeSessions)
 	a.api.HandleFunc("DELETE /api/admin/faculties/{id}/sessions/{session}", a.revokeSessions)
@@ -221,7 +224,7 @@ func writeError(w http.ResponseWriter, err error) {
 		status, code = http.StatusBadRequest, err.Error()
 	case errMissing:
 		status, code = http.StatusNotFound, err.Error()
-	case errConflict, errOperation, errDuplicate, errAction, errAttendance, errUnavailable:
+	case errConflict, errOperation, errDuplicate, errAction, errAttendance, errUnavailable, errInviteUnavailable:
 		status, code = http.StatusConflict, err.Error()
 	default:
 		// Avoid printing request data, SQL arguments or credentials.
@@ -270,7 +273,11 @@ func (a *server) login(role string) http.HandlerFunc {
 			return
 		}
 		key := role + "|" + a.clientIP(r)
-		if !allowAccess(w, &a.limiter, key) {
+		limiter := &a.limiter
+		if role == "staff" {
+			limiter = &a.staffLimiter
+		}
+		if !allowAccess(w, limiter, key) {
 			return
 		}
 		token, err := a.store.login(r.Context(), role, request.Username, request.Password, a.sessionClient(r))
@@ -278,7 +285,7 @@ func (a *server) login(role string) http.HandlerFunc {
 			writeError(w, err)
 			return
 		}
-		a.limiter.clear(key)
+		limiter.clear(key)
 		a.finishLogin(w, token)
 	}
 }
@@ -472,6 +479,8 @@ type loginLimiter struct {
 	mu     sync.Mutex
 	global attempts
 	ips    map[string]attempts
+	perIP  int
+	total  int
 }
 
 func (l *loginLimiter) allow(ip string, now time.Time) bool {
@@ -482,7 +491,14 @@ func (l *loginLimiter) allow(ip string, now time.Time) bool {
 		l.ips = make(map[string]attempts)
 	}
 	value := l.ips[ip]
-	if value.count >= 20 || l.global.count >= 300 {
+	perIP, total := l.perIP, l.total
+	if perIP == 0 {
+		perIP = 20
+	}
+	if total == 0 {
+		total = 300
+	}
+	if value.count >= perIP || l.global.count >= total {
 		return false
 	}
 	value.count++

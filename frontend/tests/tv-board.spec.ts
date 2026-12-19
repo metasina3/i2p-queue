@@ -163,7 +163,7 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
   async function create(index: number, active: boolean) {
     const faculty = await mutation('api/admin/faculties', 'POST', {
       name: names[index], presentation_room: rooms[index], active, position: index + 1, expected_revision: 0,
-      password: `synthetic-display-${crypto.randomUUID()}`,
+      password: String(341000 + index),
     })
     fixtures.set(faculty.position, faculty)
     return faculty

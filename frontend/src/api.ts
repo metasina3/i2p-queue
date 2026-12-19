@@ -37,6 +37,9 @@ export const numberFormat = new Intl.NumberFormat('fa-IR', { useGrouping: false,
 export const fa = (value: number) => numberFormat.format(value)
 // Convert individual digits so a room identifier such as 007 keeps its zeros.
 export const roomText = (room: string) => room.replace(/[0-9٠-٩]/g, digit => fa(digit.charCodeAt(0) & 15))
+// PINs are identifiers: preserve leading zeroes, and accept Persian/Arabic digits.
+export const asciiDigits = (value: string) => value.replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) & 15))
+export const normalizeStaffPassword = (value: string) => /^[0-9۰-۹٠-٩]{6}$/.test(value) ? asciiDigits(value) : value
 export const numberText = (f: PublicFaculty) => f.status === 'idle' ? '—' : fa(f.number)
 export const statusLabel: Record<Status, string> = { idle: 'آماده', called: 'فراخوانده‌شده', presenting: 'در جلسه', absent: 'غایب' }
 export const actionLabel: Record<Action, string> = { next: 'نوبت بعدی', present: 'وارد شد', absent: 'حضور نیافت', undo: 'بازگشت به عقب', reset: 'بازنشانی شمارنده' }
@@ -51,7 +54,8 @@ const errorText: Record<string, string> = {
   forbidden: 'دسترسی به این بخش مجاز نیست',
   stale_revision: 'وضعیت تغییر کرده است. اطلاعات تازه را بررسی کنید',
   action_unavailable: 'این عملیات در وضعیت فعلی ممکن نیست',
-  credential_in_use: 'این رمز پیش‌تر برای یک دانشکده ثبت شده است',
+  credential_in_use: 'این رمز پیش‌تر برای یک دانشکده ثبت شده است؛ رمز دیگری انتخاب کنید',
+  invite_unavailable: 'رمزینه قبلی قابل بازیابی نیست. برای نمایش، رمزینه تازه بسازید',
   too_many_attempts: 'تعداد تلاش‌ها زیاد است. پنج دقیقه دیگر دوباره امتحان کنید',
   invalid_input: 'اطلاعات واردشده را بررسی کنید',
   operation_reused: 'این درخواست پیش‌تر با اطلاعات دیگری ثبت شده است',

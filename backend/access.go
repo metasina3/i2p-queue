@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
@@ -19,6 +20,7 @@ const inviteTTL = 24 * time.Hour
 
 var (
 	errUnavailable           = errors.New("password_unavailable")
+	errInviteUnavailable     = errors.New("invite_unavailable")
 	errRecentlyAuthenticated = errors.New("recent_admin_login_required")
 	sessionIDForm            = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
@@ -160,6 +162,18 @@ func allowAccess(w http.ResponseWriter, limiter *loginLimiter, key string) bool 
 }
 
 func (a *server) manageInvite(w http.ResponseWriter, r *http.Request) {
+	a.invite(w, r, false)
+}
+
+func (a *server) showInvite(w http.ResponseWriter, r *http.Request) {
+	a.invite(w, r, true)
+}
+
+func inviteAAD(id int64) []byte {
+	return []byte("i2p-queue faculty invite v1:" + strconv.FormatInt(id, 10))
+}
+
+func (a *server) invite(w http.ResponseWriter, r *http.Request, show bool) {
 	ctx := r.Context()
 	id, err := facultyPathID(r)
 	if err != nil {
@@ -199,14 +213,42 @@ func (a *server) manageInvite(w http.ResponseWriter, r *http.Request) {
 			writeError(w, errAction)
 			return
 		}
-		action = "invite_generate"
-		var raw [32]byte
-		rand.Read(raw[:])
-		bearer := base64.RawURLEncoding.EncodeToString(raw[:])
-		expires = time.Now().Add(inviteTTL).Unix()
-		_, err = tx.ExecContext(ctx, `INSERT INTO faculty_invites VALUES(?,?,?)
-			ON CONFLICT(faculty_id) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at`,
-			id, a.store.mac("faculty invite", []byte(bearer)), expires)
+		var bearer string
+		now := time.Now()
+		if show {
+			var sealed, digest []byte
+			err = tx.QueryRowContext(ctx, "SELECT sealed_bearer,digest,expires_at FROM faculty_invites WHERE faculty_id=? AND expires_at>?", id, now.Unix()).Scan(&sealed, &digest, &expires)
+			switch {
+			case err == nil:
+				if len(sealed) == 0 {
+					writeError(w, errInviteUnavailable)
+					return
+				}
+				plain, openErr := a.store.secrets.Open(nil, nil, sealed, inviteAAD(id))
+				if openErr != nil || !hmac.Equal(a.store.mac("faculty invite", plain), digest) {
+					writeError(w, errInviteUnavailable)
+					return
+				}
+				bearer = string(plain)
+				action = "invite_reveal"
+			case errors.Is(err, sql.ErrNoRows):
+				err = nil
+			default:
+				writeError(w, err)
+				return
+			}
+		}
+		if bearer == "" {
+			action = "invite_generate"
+			var raw [32]byte
+			rand.Read(raw[:])
+			bearer = base64.RawURLEncoding.EncodeToString(raw[:])
+			expires = now.Add(inviteTTL).Unix()
+			sealed := a.store.secrets.Seal(nil, nil, []byte(bearer), inviteAAD(id))
+			_, err = tx.ExecContext(ctx, `INSERT INTO faculty_invites(faculty_id,digest,expires_at,sealed_bearer) VALUES(?,?,?,?)
+				ON CONFLICT(faculty_id) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at,sealed_bearer=excluded.sealed_bearer`,
+				id, a.store.mac("faculty invite", []byte(bearer)), expires, sealed)
+		}
 		link = a.origin + a.prefix + "/staff#invite=" + bearer
 	}
 	if err != nil {

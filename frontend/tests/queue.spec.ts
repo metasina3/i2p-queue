@@ -4,8 +4,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 const administrator = process.env.TEST_ADMIN_USERNAME ?? 'qa-admin'
 const adminPassword = process.env.TEST_ADMIN_PASSWORD ?? 'synthetic-only-admin'
-const staffPassword = 'synthetic-engineering-01'
-const staffRotation = 'synthetic-engineering-02'
+const staffPassword = '340271'
+const staffRotation = '340272'
 const initialRoom = 'اتاق ۰۰۷'
 const editedRoom = 'اتاق کنفرانس ۰۲'
 const reconnectedRoom = 'سالن جلسات ۰۳'
@@ -14,11 +14,11 @@ const shotDir = process.env.TEST_SCREENSHOTS
 
 test.describe.configure({ mode: 'serial' })
 
-async function snapshot(page: Page, name: string) {
+async function snapshot(page: Page, name: string, maskPIN = false) {
   if (!shotDir) return
   await page.evaluate(() => document.fonts.ready)
   await mkdir(shotDir, { recursive: true })
-  await page.screenshot({ path: join(shotDir, name + '.png'), fullPage: true, animations: 'disabled' })
+  await page.screenshot({ path: join(shotDir, name + '.png'), fullPage: true, animations: 'disabled', mask: maskPIN ? [page.locator('input[name=password]')] : [] })
 }
 
 async function assertLayout(page: Page) {
@@ -68,8 +68,10 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(roomInput).toHaveValue('اتاق ')
     await admin.getByLabel('نام دانشکده').fill(labels[0])
     await roomInput.fill('اتاق 007')
-    await snapshot(admin, 'admin-faculty-create')
-    await admin.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
+    await admin.getByRole('button', { name: 'تولید رمز تصادفی' }).click()
+    await expect(admin.getByLabel('رمز دانشکده', { exact: true })).toHaveValue(/^[0-9]{6}$/)
+    await snapshot(admin, 'admin-faculty-create', true)
+    await admin.getByLabel('رمز دانشکده', { exact: true }).fill('۳۴۰۲۷۱')
     await admin.getByRole('button', { name: 'افزودن', exact: true }).click()
     await expect(admin.getByText(labels[0], { exact: true })).toBeVisible()
     const staffRow = admin.locator('.faculty-row').filter({ hasText: labels[0] })
@@ -78,7 +80,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     for (const [index, name] of labels.entries()) {
       if (index === 0) continue
       const response = await desktop.request.post('api/admin/faculties', { headers, data: {
-        name, position: index + 1, ...(index === 1 ? { presentation_room: 'سالن علوم ٠٠٢' } : {}), password: `synthetic-faculty-${index}-password`, expected_revision: 0, operation_id: crypto.randomUUID(),
+        name, position: index + 1, ...(index === 1 ? { presentation_room: 'سالن علوم ٠٠٢' } : {}), password: String(340300 + index), expected_revision: 0, operation_id: crypto.randomUUID(),
       } })
       expect(response.status()).toBe(200)
     }

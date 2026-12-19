@@ -11,7 +11,7 @@ import (
 func TestCredentialExportAuthorizationAndFormats(t *testing.T) {
 	s, cfg, admin := setupStore(t)
 	faculty := createFaculty(t, s, admin, 1, staffPassword)
-	legacy := createFaculty(t, s, admin, 2, "synthetic-only-legacy")
+	legacy := createFaculty(t, s, admin, 2, "340272")
 	if _, err := s.db.Exec("UPDATE faculties SET name='=1+1' WHERE id=?", faculty.ID); err != nil {
 		t.Fatal(err)
 	}

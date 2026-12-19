@@ -12,7 +12,7 @@ import (
 )
 
 const testPassword = "synthetic-testing-only"
-const staffPassword = "sample-staff-only-01"
+const staffPassword = "340271"
 
 func setupStore(t *testing.T) (*store, config, string) {
 	t.Helper()
@@ -133,7 +133,7 @@ func TestFacultyScopeAndRevocation(t *testing.T) {
 	s, _, admin := setupStore(t)
 	ctx := context.Background()
 	first := createFaculty(t, s, admin, 1, staffPassword)
-	second := createFaculty(t, s, admin, 2, "sample-staff-only-02")
+	second := createFaculty(t, s, admin, 2, "340272")
 	token, err := s.login(ctx, "staff", "", staffPassword, sessionClient{})
 	if err != nil {
 		t.Fatal(err)
@@ -277,5 +277,34 @@ func TestAttendanceBlocksNextAcrossStaffSessions(t *testing.T) {
 	settled, err := readFaculty(s.db.QueryRow("SELECT "+facultyFields+" FROM faculties WHERE id=?", f.ID))
 	if err != nil || settled.Number != 2 || settled.CallRevision != next.CallRevision || settled.Revision != next.Revision+1 {
 		t.Fatalf("attendance race changed the call: %+v %v", settled, err)
+	}
+}
+
+func TestNewStaffPINValidation(t *testing.T) {
+	s, _, admin := setupStore(t)
+	ctx := t.Context()
+	for i, value := range []string{"12345", "1234567", "abcdef", "12345a", "123 45", "legacy-long-password", "۱۲۳۴۵۶"} {
+		_, _, err := s.mutate(ctx, admin, "admin", "create", 0, mutation{OperationID: op(30 + i), Name: "Invalid PIN", Position: 1, Password: value})
+		if err != errInvalid {
+			t.Fatalf("invalid PIN accepted: %v", err)
+		}
+	}
+	f := createFaculty(t, s, admin, 1, "071935")
+	if _, err := s.login(ctx, "staff", "", "071935", sessionClient{}); err != nil {
+		t.Fatal("leading-zero PIN did not authenticate", err)
+	}
+	if _, err := s.login(ctx, "staff", "", "71935", sessionClient{}); err != errAuth {
+		t.Fatal("shortened PIN authenticated", err)
+	}
+	var hash []byte
+	if err := s.db.QueryRow("SELECT verifier FROM faculty_credentials WHERE faculty_id=?", f.ID).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	plainHash, err := s.derive(ctx, "071935", hash[:saltSize])
+	if err != nil || bytes.Equal(plainHash, hash[saltSize:]) {
+		t.Fatal("PIN verifier was not keyed", err)
+	}
+	if err := s.rotateAdmin(ctx, "qa-admin", "071935"); err != errInvalid {
+		t.Fatal("short admin password accepted", err)
 	}
 }

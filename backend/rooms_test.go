@@ -143,7 +143,7 @@ func TestRoomMigrationAndConcurrentQueueWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Recreate the v2 schema with genuine credentials, operations, sessions and invite rows.
-	if _, err := s.db.ExecContext(ctx, "ALTER TABLE faculties DROP COLUMN presentation_room; ALTER TABLE faculties DROP COLUMN call_revision; DROP TABLE display_palette; ALTER TABLE queue_events DROP COLUMN actor_session; ALTER TABLE queue_events DROP COLUMN faculty_name; PRAGMA user_version=2"); err != nil {
+	if _, err := s.db.ExecContext(ctx, "ALTER TABLE faculty_invites DROP COLUMN sealed_bearer; ALTER TABLE faculties DROP COLUMN presentation_room; ALTER TABLE faculties DROP COLUMN call_revision; DROP TABLE display_palette; ALTER TABLE queue_events DROP COLUMN actor_session; ALTER TABLE queue_events DROP COLUMN faculty_name; PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.db.Close(); err != nil {
@@ -155,7 +155,7 @@ func TestRoomMigrationAndConcurrentQueueWrite(t *testing.T) {
 	}
 	defer s.db.Close()
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 7 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 8 {
 		t.Fatal("schema migration missing", version, err)
 	}
 	migrated, err := readFaculty(s.db.QueryRow("SELECT "+facultyFields+" FROM faculties WHERE id=?", f.ID))
@@ -164,6 +164,7 @@ func TestRoomMigrationAndConcurrentQueueWrite(t *testing.T) {
 	}
 	a = accessServer(t, s, cfg)
 	expectStatus(t, request(a, "POST", "/api/staff/password/reveal", staff, "", a.origin), 200)
+	expectStatus(t, request(a, "POST", fmt.Sprintf("/api/admin/faculties/%d/invite/show", f.ID), admin, "", a.origin), 409)
 	legacyReplay, changed, err := s.mutate(ctx, admin, "admin", "create", 0, mutation{OperationID: op(1), Name: f.Name, Position: f.Position, Password: staffPassword})
 	if err != nil || changed || legacyReplay != f {
 		t.Fatal("pre-migration operation no longer replays", err)

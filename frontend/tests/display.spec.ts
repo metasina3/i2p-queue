@@ -33,7 +33,7 @@ test('live display palette and attendance propagate without replaying the heartb
       username: process.env.TEST_ADMIN_USERNAME ?? 'qa-admin',
       password: process.env.TEST_ADMIN_PASSWORD ?? 'synthetic-only-admin',
     } })).ok()).toBe(true)
-    const password = 'display-fixture-' + crypto.randomUUID()
+    const password = '342001'
     const created = await admin.request.post('api/admin/faculties', { headers, data: {
       name: facultyName, presentation_room: 'اتاق ارائه 204', position: 99,
       password, expected_revision: 0, operation_id: crypto.randomUUID(),

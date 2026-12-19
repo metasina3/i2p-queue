@@ -53,6 +53,7 @@ func expectStatus(t *testing.T, w *httptest.ResponseRecorder, status int) {
 
 func TestMigrationPreservesLegacyPasswordsAndSessions(t *testing.T) {
 	ctx := context.Background()
+	const legacyPassword = "sample-staff-only-01"
 	c := config{dbPath: filepath.Join(t.TempDir(), "legacy.db"), staffKey: bytes.Repeat([]byte{9}, 32), encryptionKey: bytes.Repeat([]byte{7}, 32)}
 	legacyDB, err := sql.Open("sqlite", c.dbPath)
 	if err != nil {
@@ -63,7 +64,7 @@ func TestMigrationPreservesLegacyPasswordsAndSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	staffHash, err := legacy.hash(ctx, staffPassword)
+	staffHash, err := legacy.hash(ctx, legacyPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestMigrationPreservesLegacyPasswordsAndSessions(t *testing.T) {
 	}{
 		{"INSERT INTO settings VALUES ('staff_key',?)", []any{legacy.mac("configuration", []byte("staff lookup"))}},
 		{"INSERT INTO faculties(id,name,position,updated_at) VALUES(1,'دانشکده',1,0)", nil},
-		{"INSERT INTO faculty_credentials(faculty_id,lookup,verifier) VALUES(1,?,?)", []any{legacy.mac("staff lookup", []byte(staffPassword)), staffHash}},
+		{"INSERT INTO faculty_credentials(faculty_id,lookup,verifier) VALUES(1,?,?)", []any{legacy.mac("staff lookup", []byte(legacyPassword)), staffHash}},
 		{"INSERT INTO admin_credentials(id,username,verifier) VALUES(1,'qa-admin',?)", []any{adminHash}},
 		{"INSERT INTO sessions VALUES(?,'staff',1,1,?)", []any{tokenHash(oldToken), time.Now().Add(time.Hour).Unix()}},
 	} {
@@ -97,7 +98,7 @@ func TestMigrationPreservesLegacyPasswordsAndSessions(t *testing.T) {
 	if p, err := authenticate(ctx, s.db, oldToken, "staff"); err != nil || !sessionIDForm.MatchString(p.SessionID) {
 		t.Fatal("legacy session could not be used and managed", err)
 	}
-	if _, err := s.login(ctx, "staff", "", staffPassword, sessionClient{}); err != nil {
+	if _, err := s.login(ctx, "staff", "", legacyPassword, sessionClient{}); err != nil {
 		t.Fatal("legacy password no longer authenticates", err)
 	}
 	a := accessServer(t, s, c)
@@ -106,7 +107,7 @@ func TestMigrationPreservesLegacyPasswordsAndSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const replacement = "synthetic-reissue-only"
+	const replacement = "078321"
 	_, _, err = s.mutate(ctx, admin, "admin", "password", 1, mutation{OperationID: op(4), Revision: 1, Password: replacement})
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +138,7 @@ func TestMigrationPreservesLegacyPasswordsAndSessions(t *testing.T) {
 func TestInviteRevealAndSessionBoundaries(t *testing.T) {
 	s, c, admin := setupStore(t)
 	first := createFaculty(t, s, admin, 1, staffPassword)
-	second := createFaculty(t, s, admin, 2, "synthetic-staff-second")
+	second := createFaculty(t, s, admin, 2, "340272")
 	a := accessServer(t, s, c)
 	base := fmt.Sprintf("/api/admin/faculties/%d", first.ID)
 	other := fmt.Sprintf("/api/admin/faculties/%d", second.ID)
@@ -180,6 +181,16 @@ func TestInviteRevealAndSessionBoundaries(t *testing.T) {
 	}
 
 	invite := generate()
+	shown := call("POST", base+"/invite/show", admin, "")
+	expectStatus(t, shown, 200)
+	if !strings.Contains(shown.Body.String(), strings.TrimSuffix(strings.TrimPrefix(invite, `{"invite":"`), `"}`)) {
+		t.Fatal("show rotated the existing invitation")
+	}
+	expectStatus(t, call("POST", base+"/invite/show", "", ""), 401)
+	var sealed []byte
+	if err := s.db.QueryRow("SELECT sealed_bearer FROM faculty_invites WHERE faculty_id=?", first.ID).Scan(&sealed); err != nil || len(sealed) == 0 {
+		t.Fatal("recoverable encrypted invitation missing", err)
+	}
 	expectStatus(t, request(a, "POST", "/api/auth/staff/invite", "", invite, "https://other.example.test"), 403)
 	one, two := redeem(invite, 204), redeem(invite, 204)
 	if one == two {
@@ -191,6 +202,7 @@ func TestInviteRevealAndSessionBoundaries(t *testing.T) {
 	}
 	expectStatus(t, call("POST", other+"/password/reveal", one, ""), 403)
 	expectStatus(t, call("POST", base+"/invite", one, ""), 403)
+	expectStatus(t, call("POST", base+"/invite/show", one, ""), 403)
 	expectStatus(t, call("GET", "/api/staff/password/reveal", one, ""), 404)
 	w := call("POST", "/api/staff/password/reveal", one, "")
 	expectStatus(t, w, 200)
@@ -234,7 +246,7 @@ func TestInviteRevealAndSessionBoundaries(t *testing.T) {
 	if err := s.db.QueryRow("SELECT revision FROM faculties WHERE id=?", first.ID).Scan(&revision); err != nil {
 		t.Fatal(err)
 	}
-	expectStatus(t, call("POST", base+"/password", admin, fmt.Sprintf(`{"operation_id":%q,"expected_revision":%d,"password":"synthetic-rotation-only"}`, op(13), revision)), 200)
+	expectStatus(t, call("POST", base+"/password", admin, fmt.Sprintf(`{"operation_id":%q,"expected_revision":%d,"password":"340273"}`, op(13), revision)), 200)
 	redeem(fresh, 401)
 	expectStatus(t, call("GET", "/api/staff/state", three, ""), 401)
 	reopened, err := openStore(context.Background(), c)
@@ -295,4 +307,15 @@ func TestInviteRedemptionIsRateLimited(t *testing.T) {
 	if w.Header().Get("Retry-After") == "" {
 		t.Fatal("missing Retry-After header")
 	}
+}
+
+func TestStaffPINRateLimit(t *testing.T) {
+	s, c, _ := setupStore(t)
+	a := accessServer(t, s, c)
+	for i := 0; i < 8; i++ {
+		expectStatus(t, request(a, "POST", "/api/auth/staff/login", "", `{"password":"000001"}`, a.origin), 401)
+	}
+	expectStatus(t, request(a, "POST", "/api/auth/staff/login", "", `{"password":"000001"}`, a.origin), 429)
+	// A lockout on staff PINs must not block an administrator.
+	expectStatus(t, request(a, "POST", "/api/auth/admin/login", "", fmt.Sprintf(`{"username":"qa-admin","password":%q}`, testPassword), a.origin), 204)
 }

@@ -1,14 +1,21 @@
-import { Building2, ClipboardList, Download, Palette, Plus } from 'lucide-react'
+import { Building2, ClipboardList, Download, Palette, Plus, QrCode, RefreshCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { actionLabel, api, ApiError, errorMessage, fa, numberText, roomText, statusLabel, url, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
+import { actionLabel, api, ApiError, asciiDigits, errorMessage, fa, numberText, roomText, statusLabel, url, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
-import { CredentialExport, FacultyAccess } from './access'
+import { CredentialExport, FacultyAccess, FacultyQR } from './access'
 import { DisplaySettings } from './display'
 import { useCommand, useLive, type Commands } from './live'
 
 type Section = 'faculties' | 'events'
-type Editor = { kind: 'create' } | { kind: 'edit' | 'password' | 'queue' | 'access', faculty: Faculty }
+type Editor = { kind: 'create' } | { kind: 'edit' | 'password' | 'queue' | 'access' | 'qr', faculty: Faculty }
 const eventTime = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'short', timeStyle: 'short' })
+
+function randomPIN() {
+  // Rejection sampling avoids modulo bias; all six-digit strings are valid.
+  const value = new Uint32Array(1)
+  do { crypto.getRandomValues(value) } while (value[0] >= 4294000000)
+  return String(value[0] % 1000000).padStart(6, '0')
+}
 
 function asPosition(value: string) {
   const adjusted = value.trim().replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) & 15))
@@ -104,6 +111,8 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'queue', faculty: f })}>نوبت</button>
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'edit', faculty: f })}>ویرایش</button>
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'access', faculty: f })}>دسترسی</button>
+                  <button className="qr-shortcut" title="نمایش QR Code" aria-label="نمایش QR Code" disabled={blocked || !f.active}
+                    onClick={() => setEditor({ kind: 'qr', faculty: f })}><QrCode aria-hidden="true" /></button>
                 </div>
               </li>)}
             </ul>
@@ -124,10 +133,11 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       </main>
     </div>
     {exportOpen && <CredentialExport online={online} expired={expired} close={() => setExportOpen(false)} />}
-    {editor && editor.kind !== 'queue' && editor.kind !== 'access' && <FacultyForm editor={editor} initialPosition={suggestedPosition}
+    {editor && editor.kind !== 'queue' && editor.kind !== 'access' && editor.kind !== 'qr' && <FacultyForm editor={editor} initialPosition={suggestedPosition}
       command={command} online={online} close={() => setEditor(undefined)} />}
     {editor?.kind === 'access' && selected && <FacultyAccess faculty={selected} online={online} expired={expired}
       close={() => setEditor(undefined)} rotate={() => setEditor({ kind: 'password', faculty: selected })} />}
+    {editor?.kind === 'qr' && selected && <FacultyQR key={selected.faculty_id} faculty={selected} online={online} expired={expired} close={() => setEditor(undefined)} />}
     {editor?.kind === 'queue' && selected && !confirmation && <Dialog title="کنترل نوبت دانشکده" close={() => setEditor(undefined)}>
       <p><bdi>{selected.name}</bdi></p>
       <Counter faculty={selected} colors={live.palette} />
@@ -152,6 +162,7 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
   const [active, setActive] = useState(faculty?.active ?? true)
   const [confirmDisable, setConfirmDisable] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const [pin, setPIN] = useState('')
   const needsPassword = editingPassword || editor.kind === 'create'
   const title = editingPassword ? 'تغییر رمز دانشکده' : faculty ? 'ویرایش دانشکده' : 'افزودن دانشکده'
 
@@ -159,7 +170,7 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
     e.preventDefault()
     const values = new FormData(e.currentTarget)
     const position = asPosition(String(values.get('position') ?? ''))
-    const password = String(values.get('password') ?? '')
+    const password = asciiDigits(String(values.get('password') ?? ''))
     const room = String(values.get('presentation_room') ?? '')
     if (!editingPassword && position < 1) {
       setFeedback('ترتیب نمایش باید عددی بین ۱ و ۹۹۹۹ باشد')
@@ -169,8 +180,8 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
       setFeedback('محل ارائه حداکثر ۸۰ نویسه باشد')
       return
     }
-    if (needsPassword && (new TextEncoder().encode(password).length > 128 || password.trim() !== password)) {
-      setFeedback('رمز باید بدون فاصله در ابتدا و انتها و حداکثر ۱۲۸ بایت باشد')
+    if (needsPassword && !/^[0-9]{6}$/.test(password)) {
+      setFeedback('رمز دانشکده باید دقیقاً ۶ رقم باشد')
       return
     }
     if (faculty?.active && !active && !editingPassword && !confirmDisable) {
@@ -204,9 +215,12 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
       </>}
       {needsPassword && <div>
         <label>{editingPassword ? 'رمز جدید' : 'رمز دانشکده'}
-          <input dir="ltr" name="password" type="password" autoComplete="new-password" required minLength={16} maxLength={128} aria-describedby="credential-hint" />
+          <input dir="ltr" name="password" type="text" inputMode="numeric" autoComplete="off" spellCheck={false} required minLength={6} maxLength={6}
+            pattern="[0-9]{6}" value={pin} onChange={event => setPIN(asciiDigits(event.target.value).slice(0, 6))} aria-describedby="credential-hint" />
         </label>
-        <small id="credential-hint">حداقل ۱۶ نویسه، یکتا برای هر دانشکده</small>
+        <small id="credential-hint">۶ رقم، یکتا برای هر دانشکده</small>
+        <div className="pin-generator"><button type="button" disabled={!online || command.busy || command.pending} onClick={() => setPIN(randomPIN())}>
+          <RefreshCw aria-hidden="true" />تولید رمز تصادفی</button></div>
       </div>}
       {!editingPassword && <>
         <label className="checkbox"><input type="checkbox" checked={active} onChange={event => {

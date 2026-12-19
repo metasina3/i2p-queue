@@ -47,6 +47,9 @@ var schemaV6 string
 //go:embed schema-v7.sql
 var schemaV7 string
 
+//go:embed schema-v8.sql
+var schemaV8 string
+
 const (
 	sessionTTL = 12 * time.Hour
 	maxNumber  = 999999999
@@ -136,7 +139,7 @@ func (s *store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
 			return err
 		}
-	case 1, 2, 3, 4, 5, 6, 7:
+	case 1, 2, 3, 4, 5, 6, 7, 8:
 		var old []byte
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
 			return err
@@ -188,6 +191,11 @@ func (s *store) initialize(ctx context.Context) error {
 			return err
 		}
 	}
+	if version < 8 {
+		if _, err := tx.ExecContext(ctx, schemaV8); err != nil {
+			return err
+		}
+	}
 	var admins int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM admin_credentials").Scan(&admins); err != nil {
 		return err
@@ -223,6 +231,27 @@ func (s *store) initialize(ctx context.Context) error {
 func validPassword(password string) bool {
 	return len(password) >= 16 && len(password) <= 128 && strings.TrimSpace(password) == password &&
 		utf8.ValidString(password) && !strings.ContainsFunc(password, unicode.IsControl)
+}
+
+func validStaffPIN(pin string) bool {
+	if len(pin) != 6 {
+		return false
+	}
+	for i := range len(pin) {
+		if pin[i] < '0' || pin[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// New PINs use the stable server key before Argon2 to prevent offline
+// enumeration from a database-only leak. Legacy long passwords are unchanged.
+func (s *store) staffVerifierInput(password string) string {
+	if validStaffPIN(password) {
+		return string(s.mac("staff pin verifier v1", []byte(password)))
+	}
+	return password
 }
 
 func (s *store) mac(purpose string, data []byte) []byte {
@@ -286,7 +315,11 @@ func (s *store) login(ctx context.Context, role, username, password string, clie
 	if !found {
 		hash = make([]byte, saltSize+32)
 	}
-	digest, err := s.derive(ctx, password, hash[:saltSize])
+	verifierInput := password
+	if role == "staff" {
+		verifierInput = s.staffVerifierInput(password)
+	}
+	digest, err := s.derive(ctx, verifierInput, hash[:saltSize])
 	if err != nil {
 		return "", err
 	}
@@ -470,11 +503,8 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 	fingerprint := s.mac(fmt.Sprintf("operation:%s:%d", kind, id), command)
 
 	var verifier []byte
-	if kind == "create" || kind == "password" {
-		if !validPassword(m.Password) {
-			return f, false, errInvalid
-		}
-		verifier, err = s.hash(ctx, m.Password)
+	if (kind == "create" || kind == "password") && validStaffPIN(m.Password) {
+		verifier, err = s.hash(ctx, s.staffVerifierInput(m.Password))
 		if err != nil {
 			return f, false, err
 		}
@@ -500,6 +530,9 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return f, false, err
+	}
+	if (kind == "create" || kind == "password") && !validStaffPIN(m.Password) {
+		return f, false, errInvalid
 	}
 	if kind != "create" {
 		f, err = readFaculty(tx.QueryRowContext(ctx, "SELECT "+facultyFields+" FROM faculties WHERE id=?", id))

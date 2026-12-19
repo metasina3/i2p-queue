@@ -3,7 +3,7 @@ import './styles.css'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
-import { api, ApiError, errorMessage, url, type Action, type Faculty, type Role } from './api'
+import { api, ApiError, errorMessage, normalizeStaffPassword, url, type Action, type Faculty, type Role } from './api'
 import { ConfirmQueue, Connection, Counter, Feedback, Header, QueueControls } from './common'
 import { useCommand, useLive } from './live'
 import { PasswordReveal } from './access'
@@ -14,6 +14,7 @@ import { TV } from './tv'
 function Login({ role, signedIn, note }: { role: Role, signedIn: () => void, note: string }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(note)
+  const [legacyPassword, setLegacyPassword] = useState(false)
   const admin = role === 'admin'
   const title = admin ? 'ورود مدیر' : 'ورود منشی'
 
@@ -27,7 +28,7 @@ function Login({ role, signedIn, note }: { role: Role, signedIn: () => void, not
     try {
       await api('auth/' + role + '/login', 'POST', admin
         ? { username: values.get('username'), password: values.get('password') }
-        : { password: values.get('password') })
+        : { password: normalizeStaffPassword(String(values.get('password') ?? '')) })
       form.reset()
       signedIn()
     } catch (err) {
@@ -46,7 +47,8 @@ function Login({ role, signedIn, note }: { role: Role, signedIn: () => void, not
         <p>{admin ? 'مدیریت دانشکده‌ها و نوبت‌های ارائه' : 'فراخوان نوبت‌های ارائه دانشکده'}</p></div>
       <form className="login-form" onSubmit={submit}>
         {admin && <label>نام کاربری<input dir="ltr" name="username" required maxLength={48} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>}
-        <label>{admin ? 'رمز عبور' : 'رمز دانشکده'}<input dir="ltr" name="password" type="password" required maxLength={128} autoComplete="current-password" /></label>
+        <label>{admin ? 'رمز عبور' : 'رمز دانشکده'}<input dir="ltr" name="password" type="password" required maxLength={128} inputMode={admin || legacyPassword ? 'text' : 'numeric'} autoComplete="current-password" /></label>
+        {!admin && <button className="quiet legacy-password" type="button" onClick={() => setLegacyPassword(value => !value)}>{legacyPassword ? 'ورود با کد عددی' : 'رمز قدیمی دارم'}</button>
         {message && <p className="feedback failure" role="status">{message}</p>}
         <button className="primary" disabled={busy}>{busy ? 'در حال ورود' : 'ورود'}<ArrowLeft aria-hidden="true" /></button>
       </form>

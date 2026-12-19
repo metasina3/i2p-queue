@@ -213,6 +213,10 @@ button.attendance-option.missed { --attendance: #a1383b; --attendance-wash: #f8e
 .table-number, .faculty-table-head > :nth-child(3) { text-align: end; padding-inline-end: 12px; }
 .row-actions { display: flex; gap: 4px; inline-size: 238px; justify-content: start; }
 .row-actions button { padding-inline: 12px; font-size: .875rem; white-space: nowrap; }
+.row-actions { flex-wrap: wrap; }
+.row-actions .qr-shortcut { padding-inline: 8px; min-inline-size: 40px; }
+.pin-generator { margin-block-start: 8px; }
+.legacy-password { justify-self: start; }
 .empty-panel { border-block: 1px solid var(--rule); padding: 24px 0; color: var(--secondary); }
 .events { border-block-start: 1px solid var(--rule); }
 .events li {
@@ -349,3 +353,7 @@ dialog .queue-controls { margin-block: 12px; }
 .palette-input { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 8px; }
 .palette-input input[type="color"] { inline-size: 56px; padding: 4px; cursor: pointer; }
 .palette-input code { color: var(--secondary); font-size: .875rem; }
+
+@media print {
+  body:has(.invite-print) .quick-qr-dialog > .invite-print { display: grid; }
+}

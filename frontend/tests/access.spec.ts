@@ -26,7 +26,7 @@ test('faculty access, session revocation, downloads and staff installation', asy
   const admin = await manager.newPage()
   const phone = await mobile.newPage()
   const staff = await desktop.newPage()
-  const password = `synthetic-only-${crypto.randomUUID()}`
+  const password = '073951'
   const frames: string[] = []
   for (const page of [admin, phone, staff]) {
     page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
@@ -161,6 +161,19 @@ test('faculty access, session revocation, downloads and staff installation', asy
     await expect(dialog.getByText('پیوند ورود باطل شد')).toBeVisible()
     await phone.goto(link)
     await expect(phone.getByText('پیوند ورود معتبر نیست. با رمز دانشکده وارد شوید')).toBeVisible()
+    await dialog.getByRole('button', { name: 'بستن', exact: true }).click()
+
+    // The row shortcut creates a code if none exists and reopens it without rotating.
+    const show = admin.waitForResponse(r => r.url().endsWith(`/api/admin/faculties/${id}/invite/show`) && r.request().method() === 'POST')
+    await row.getByRole('button', { name: 'نمایش QR Code' }).click()
+    const firstQuick = (await (await show).json()).link
+    await expect(dialog.getByRole('img', { name: 'رمزینه ورود مستقیم منشی' })).toBeVisible()
+    await screenshot(admin, 'admin-quick-qr', true)
+    await dialog.getByRole('button', { name: 'بستن', exact: true }).click()
+    const reopen = admin.waitForResponse(r => r.url().endsWith(`/api/admin/faculties/${id}/invite/show`) && r.request().method() === 'POST')
+    await row.getByRole('button', { name: 'نمایش QR Code' }).click()
+    expect((await (await reopen).json()).link).toBe(firstQuick)
+    await expect(dialog.getByRole('img', { name: 'رمزینه ورود مستقیم منشی' })).toBeVisible()
     await dialog.getByRole('button', { name: 'بستن', exact: true }).click()
 
     await admin.getByRole('button', { name: 'خروجی رمزها' }).click()

@@ -106,6 +106,53 @@ export function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(file), 1000)
 }
 
+export function FacultyQR({ faculty, online, expired, close }: {
+  faculty: AdminFaculty, online: boolean, expired: () => void, close: () => void
+}) {
+  const base = `admin/faculties/${faculty.faculty_id}/invite`
+  const [invite, setInvite] = useState<Invite>()
+  const access = useAccess(expired)
+  const [replace, setReplace] = useState(false)
+  const lastExpiry = useRef(faculty.invite_expires_at)
+  const issued = faculty.invite_expires_at > Date.now() / 1000
+
+  useEffect(() => {
+    if (!online || !faculty.active) { setInvite(undefined); return }
+    void access.run(async () => setInvite(await api<Invite>(base + '/show', 'POST')))
+  }, [base, online, faculty.active])
+
+  // Never keep a code visibly valid after the server revokes it or rotates it.
+  useEffect(() => {
+    if (lastExpiry.current !== faculty.invite_expires_at) {
+      lastExpiry.current = faculty.invite_expires_at
+      if (invite && faculty.invite_expires_at !== invite.expires_at) setInvite(undefined)
+    }
+  }, [faculty.invite_expires_at, invite])
+
+  return <Dialog title="رمزینه ورود منشی" close={close} className="access-dialog quick-qr-dialog">
+    <p className="access-faculty"><bdi>{faculty.name}</bdi></p>
+    {invite && online && faculty.active ? <InviteCode key={invite.link} invite={invite} name={faculty.name} /> : <>
+      {!online && <p>برای نمایش رمزینه، اتصال لازم است</p>}
+      {access.busy && <p role="status">در حال دریافت رمزینه</p>}
+      {!access.busy && online && faculty.active && <div className="buttons">
+        <button onClick={() => void access.run(async () => setInvite(await api<Invite>(base + '/show', 'POST')))}>نمایش رمزینه</button>
+        {issued && <button onClick={() => setReplace(true)}>ساخت رمزینه تازه</button>}
+      </div>}
+      {replace && <div className="access-confirm" role="group" aria-label="تأیید ساخت رمزینه تازه">
+        <p>پیوند قبلی باطل می‌شود. نشست‌های برقرار ادامه دارند.</p>
+        <div className="buttons">
+          <button disabled={!online || access.busy} className="danger" onClick={() => void access.run(async () => {
+            setInvite(await api<Invite>(base, 'POST')); setReplace(false)
+          })}>تأیید</button>
+          <button onClick={() => setReplace(false)}>انصراف</button>
+        </div>
+      </div>}
+    </>}
+    {access.feedback}
+    <button className="quiet" onClick={close}>بستن</button>
+  </Dialog>
+}
+
 export function FacultyAccess({ faculty, online, expired, close, rotate }: {
   faculty: AdminFaculty, online: boolean, expired: () => void, close: () => void, rotate: () => void
 }) {
@@ -159,6 +206,9 @@ export function FacultyAccess({ faculty, online, expired, close, rotate }: {
             <button disabled={disabled || !faculty.active} onClick={() => void access.run(async () => {
               setInvite(await api<Invite>(`${base}/invite`, 'POST'))
             })}><QrCode aria-hidden="true" />{issued ? 'ساخت رمزینه تازه' : 'ساخت رمزینه ورود'}</button>
+            {issued && !invite && <button disabled={disabled || !faculty.active} onClick={() => void access.run(async () => {
+              setInvite(await api<Invite>(`${base}/invite/show`, 'POST'))
+            })}>نمایش رمزینه فعلی</button>}
             {issued && <button disabled={disabled} className="danger" onClick={() => setConfirm('invite')}>ابطال پیوند</button>}
           </div>
           {invite && online && faculty.active && <InviteCode key={invite.link} invite={invite} name={faculty.name} />}
