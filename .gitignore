@@ -25,3 +25,12 @@ backups/
 .DS_Store
 .vscode/
 .idea/
+# Browser test output
+playwright-report/
+test-results/
+.image-qa.*/
+
+# Local branded deployment assets
+/branding/
+
+.proxy-qa.*/

@@ -1,0 +1,31 @@
+# Choose the site matching PUBLIC_ORIGIN and BASE_PATH.
+# Change the hostname and 127.0.0.1:8080 to your PUBLIC_ORIGIN and HOST_PORT.
+queue.example.org {
+	@queue path /queue /queue/*
+	handle @queue {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+rooms.example.org {
+	@queue path /festival/rooms /festival/rooms/*
+	handle @queue {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+tickets.example.org {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}
