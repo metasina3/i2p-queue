@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -23,16 +24,20 @@ func TestAbsenceIsPrivateAndHistorySurvivesRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a := accessServer(t, s, cfg)
+	waiting, err := a.snapshot(ctx, "", "public")
+	if err != nil || !waiting.Faculties.([]publicFaculty)[0].AwaitingAttendance {
+		t.Fatalf("pending attendance not reflected on public display: %+v %v", waiting, err)
+	}
 	noShow := mutation{OperationID: op(3), Revision: called.Revision, Action: "absent"}
 	absent, changed, err := s.mutate(ctx, staff, "staff", "action", 0, noShow)
 	if err != nil || !changed || absent.Status != "absent" {
 		t.Fatalf("register absence: %+v %v %v", absent, changed, err)
 	}
 
-	a := accessServer(t, s, cfg)
 	assertPublic := func(initial publicFaculty) {
 		t.Helper()
-		if initial.Status != "called" || initial.Number != called.Number || initial.CallRevision != called.CallRevision {
+		if initial.Status != "called" || initial.Number != called.Number || initial.CallRevision != called.CallRevision || initial.AwaitingAttendance {
 			t.Fatalf("public state leaked attendance or changed the call: %+v", initial)
 		}
 	}
@@ -91,4 +96,49 @@ func TestAbsenceIsPrivateAndHistorySurvivesRestore(t *testing.T) {
 		record.Revision != absent.Revision || record.Timestamp <= 0 {
 		t.Fatalf("loss of absence audit data: %+v", record)
 	}
+}
+
+func TestRecentAttendanceTracksCounterHistory(t *testing.T) {
+	s, cfg, admin := setupStore(t)
+	ctx := t.Context()
+	f := createFaculty(t, s, admin, 1, staffPassword)
+	a := accessServer(t, s, cfg)
+	sequence := 20
+	act := func(action string) {
+		t.Helper()
+		sequence++
+		updated, _, err := s.mutate(ctx, admin, "admin", "action", f.ID, mutation{OperationID: op(sequence), Revision: f.Revision, Action: action, Confirm: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f = updated
+	}
+	check := func(want ...recentAttendance) {
+		t.Helper()
+		snapshot, err := a.snapshot(ctx, admin, "admin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := snapshot.Faculties.([]adminFaculty)[0].RecentAttendance
+		if !slices.Equal(got, want) {
+			t.Fatalf("number %d: got %+v, want %+v", f.Number, got, want)
+		}
+	}
+	for _, action := range []string{"next", "present", "next", "absent", "next", "present", "next", "absent", "next"} {
+		act(action)
+	}
+	check(recentAttendance{4, "absent"}, recentAttendance{3, "presenting"}, recentAttendance{2, "absent"})
+	act("undo")
+	check(recentAttendance{3, "presenting"}, recentAttendance{2, "absent"}, recentAttendance{1, "presenting"})
+	act("next")
+	act("present")
+	act("next")
+	check(recentAttendance{5, "presenting"}, recentAttendance{4, "absent"}, recentAttendance{3, "presenting"})
+	act("reset")
+	check()
+	act("next")
+	check()
+	act("absent")
+	act("next")
+	check(recentAttendance{1, "absent"})
 }

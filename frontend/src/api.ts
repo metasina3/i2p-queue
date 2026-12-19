@@ -11,6 +11,7 @@ export interface PublicFaculty {
   status: Status
   revision: number
   call_revision?: number
+  awaiting_attendance?: boolean
 }
 
 export interface Faculty extends PublicFaculty {
@@ -22,6 +23,7 @@ export interface AdminFaculty extends Faculty {
   sessions: { id: string, client: string, created_at: number, last_seen: number, online: boolean }[]
   password_available: boolean
   invite_expires_at: number
+  recent_attendance: { number: number, status: Status }[]
 }
 
 export interface QueueEvent {

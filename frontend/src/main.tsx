@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft } from 'lucide-react'
 import { api, ApiError, errorMessage, normalizeStaffPassword, url, type Action, type Faculty, type Role } from './api'
-import { ConfirmQueue, Connection, Counter, Feedback, Header, QueueControls } from './common'
+import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
 import { useCommand, useLive } from './live'
 import { PasswordReveal } from './access'
 import { Admin } from './admin'
@@ -57,7 +57,7 @@ function Login({ role, signedIn, note }: { role: Role, signedIn: () => void, not
 }
 
 function Staff({ expired, logout }: { expired: () => void, logout: () => void }) {
-  const { faculties, link, palette, pulse } = useLive<Faculty>('staff', expired)
+  const { faculties, link, palette } = useLive<Faculty>('staff', expired)
   const online = link === 'live'
   const command = useCommand('staff', online, expired)
   const [showAccess, setShowAccess] = useState(false)
@@ -66,33 +66,35 @@ function Staff({ expired, logout }: { expired: () => void, logout: () => void })
   const send = (faculty: Faculty, action: Action, confirm = false) => command.run({
     path: 'staff/actions', method: 'POST', data: { action, confirm, expected_revision: faculty.revision },
   })
-  return <>
-    <Header logout={logout} />
+  return <div className="staff-shell">
+    <Header logout={logout} compact />
     <main className="staff">
       <header className="page-title">
         {f ? <p>پنل منشی</p> : <h1>نوبت ارائه</h1>}
         <Connection link={link} />
       </header>
       {f && <div className="staff-work">
-        <Counter faculty={f} staff colors={palette} pulse={online ? pulse[f.faculty_id] : undefined} />
+        <Counter faculty={f} staff colors={palette} heartbeat={online && f.status === 'called'} />
         <section className="staff-actions" aria-label="کنترل نوبت">
-          <h2>کنترل نوبت</h2>
           <QueueControls faculty={f} disabled={!online || command.busy || command.pending} role="staff"
             act={action => action === 'next' && f.status !== 'idle' ? setConfirmation(f) : send(f, action)} />
           <Feedback command={command} online={online} />
         </section>
       </div>}
       {f && <section className="staff-tools" aria-label="دسترسی دانشکده">
-        <button className="quiet" onClick={() => setShowAccess(value => !value)} aria-expanded={showAccess}>رمز و دسترسی</button>
-        {showAccess && <PasswordReveal endpoint="staff/password/reveal" disabled={!online} expired={expired} />}
+        <button className="quiet" onClick={() => setShowAccess(true)}>رمز و دسترسی</button>
+        <StaffInstall />
       </section>}
-      {f && <StaffInstall />}
+      {showAccess && f && <Dialog title="رمز و دسترسی" close={() => setShowAccess(false)}>
+        <PasswordReveal endpoint="staff/password/reveal" disabled={!online} expired={expired} />
+        <button className="quiet" onClick={() => setShowAccess(false)}>بستن</button>
+      </Dialog>}
       {confirmation && <ConfirmQueue faculty={confirmation} action="next" close={() => setConfirmation(undefined)} confirm={() => {
         send(confirmation, 'next', true)
         setConfirmation(undefined)
       }} />}
     </main>
-  </>
+  </div>
 }
 
 function Protected({ role, inviteLogin }: { role: Role, inviteLogin: Promise<unknown> | undefined }) {

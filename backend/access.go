@@ -337,11 +337,17 @@ type sessionSummary struct {
 	Online   bool   `json:"online"`
 }
 
+type recentAttendance struct {
+	Number int    `json:"number"`
+	Status string `json:"status"`
+}
+
 type adminFaculty struct {
 	faculty
-	Sessions          []sessionSummary `json:"sessions"`
-	PasswordAvailable bool             `json:"password_available"`
-	InviteExpires     int64            `json:"invite_expires_at"`
+	Sessions          []sessionSummary   `json:"sessions"`
+	PasswordAvailable bool               `json:"password_available"`
+	InviteExpires     int64              `json:"invite_expires_at"`
+	RecentAttendance  []recentAttendance `json:"recent_attendance"`
 }
 
 func (a *server) adminRoster(ctx context.Context, tx *sql.Tx) ([]adminFaculty, error) {
@@ -352,8 +358,35 @@ func (a *server) adminRoster(ctx context.Context, tx *sql.Tx) ([]adminFaculty, e
 	result := make([]adminFaculty, len(roster))
 	positions := make(map[int64]int, len(roster))
 	for i, f := range roster {
-		result[i] = adminFaculty{faculty: f, Sessions: []sessionSummary{}}
+		result[i] = adminFaculty{faculty: f, Sessions: []sessionSummary{}, RecentAttendance: []recentAttendance{}}
 		positions[f.ID] = i
+	}
+	// The latest committed advance records the outcome of the previous ticket.
+	// Filter by the current counter and the last reset so undone advances and
+	// earlier rounds cannot appear as today's attendance.
+	history, err := tx.QueryContext(ctx, `WITH ranked AS (
+		SELECT e.faculty_id,e.before_number,e.before_status,
+		ROW_NUMBER() OVER (PARTITION BY e.faculty_id,e.before_number ORDER BY e.revision DESC) AS choice
+		FROM queue_events e JOIN faculties f ON f.id=e.faculty_id
+		WHERE e.action='next' AND e.before_number BETWEEN max(1,f.number-3) AND f.number-1
+		AND e.revision>COALESCE((SELECT max(r.revision) FROM queue_events r WHERE r.faculty_id=e.faculty_id AND r.action='reset'),0)
+	)
+	SELECT faculty_id,before_number,before_status FROM ranked WHERE choice=1 ORDER BY faculty_id,before_number DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer history.Close()
+	for history.Next() {
+		var id int64
+		var outcome recentAttendance
+		if err := history.Scan(&id, &outcome.Number, &outcome.Status); err != nil {
+			return nil, err
+		}
+		i := positions[id]
+		result[i].RecentAttendance = append(result[i].RecentAttendance, outcome)
+	}
+	if err := history.Err(); err != nil {
+		return nil, err
 	}
 	now := time.Now().Unix()
 	rows, err := tx.QueryContext(ctx, `SELECT c.faculty_id,c.sealed_password IS NOT NULL,coalesce(i.expires_at,0)

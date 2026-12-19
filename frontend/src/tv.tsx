@@ -47,7 +47,7 @@ function fitLabel(label: HTMLElement | null) {
   const slot = label?.parentElement
   if (!label || !slot) return
   label.style.removeProperty('font-size')
-  const ceiling = slot.clientHeight
+  const ceiling = slot.getBoundingClientRect().height
   const text = document.createRange()
   text.selectNodeContents(label)
   if (ceiling === 0 || text.getBoundingClientRect().height <= ceiling) return
@@ -64,10 +64,10 @@ function fitLabel(label: HTMLElement | null) {
   label.style.fontSize = `${Math.floor(low * 4) / 4}px`
 }
 
-function Ticket({ faculty, colors, pulse, size, count, fontsReady }: {
+function Ticket({ faculty, colors, heartbeat, size, count, fontsReady }: {
   faculty: PublicFaculty
   colors: StateColors
-  pulse: number | undefined
+  heartbeat: boolean
   size: BoardSize | undefined
   count: number
   fontsReady: boolean
@@ -79,10 +79,10 @@ function Ticket({ faculty, colors, pulse, size, count, fontsReady }: {
   useLayoutEffect(() => {
     fitLabel(title.current)
     fitLabel(room.current)
-  }, [faculty.name, place, pulse, size, count, fontsReady])
+  }, [faculty.name, place, size, count, fontsReady])
 
   return <li className={`ticket state-${faculty.status}`}>
-    <QueueCard key={pulse} pulse={pulse}>
+    <QueueCard heartbeat={heartbeat}>
       <div className={`tv-info${place ? ' has-room' : ''}`}>
         <div className="tv-label"><h2 ref={title}><bdi>{faculty.name}</bdi></h2></div>
         {place && <div className="tv-label room-line"><p className="tv-room" ref={room}><bdi>{place}</bdi></p></div>}
@@ -93,7 +93,7 @@ function Ticket({ faculty, colors, pulse, size, count, fontsReady }: {
 }
 
 export function TV() {
-  const { faculties, link, palette, pulse, received } = useLive<PublicFaculty>()
+  const { faculties, link, palette, received } = useLive<PublicFaculty>()
   const board = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<BoardSize>()
   const [fontsReady, setFontsReady] = useState(false)
@@ -132,7 +132,7 @@ export function TV() {
       {faculties.length > 0
         ? <ul className="tv-grid" style={grid}>
           {faculties.map(faculty => <Ticket key={faculty.faculty_id} faculty={faculty} colors={palette}
-            pulse={link === 'live' ? pulse[faculty.faculty_id] : undefined} size={size} count={faculties.length} fontsReady={fontsReady} />)}
+            heartbeat={link === 'live' && faculty.awaiting_attendance === true} size={size} count={faculties.length} fontsReady={fontsReady} />)}
         </ul>
         : <p className="tv-empty">{received ? 'دانشکده فعالی برای نمایش وجود ندارد' : link === 'offline' ? 'وضعیت نوبت‌ها در دسترس نیست' : 'در حال دریافت وضعیت نوبت‌ها'}</p>}
     </div>

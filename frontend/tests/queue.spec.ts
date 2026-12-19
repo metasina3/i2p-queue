@@ -123,6 +123,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     console.log(`Observed first call (click to TV assertion): ${latency}ms`)
     await expect(engineering.locator('strong')).toHaveText('۱')
     await expect(engineering.locator('.queue-heartbeat')).toHaveCount(1)
+    await expect(staffRow.locator('.current-ticket')).toHaveText('۱در انتظار')
     await staff.getByRole('button', { name: 'نوبت بعدی' }).click()
     await expect(staff.getByText('ابتدا وضعیت حضور تیم فعلی را مشخص کنید.')).toBeVisible()
     await expect(staff.getByRole('dialog')).toHaveCount(0)
@@ -131,6 +132,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(staff.getByRole('button', { name: 'وارد شد' })).toHaveAttribute('aria-pressed', 'true')
     await expect(engineering).toHaveClass(/state-presenting/)
     await expect(engineering.locator('strong')).toHaveText('۱')
+    await expect(staffRow.locator('.current-ticket')).toHaveText('۱در جلسه')
 
     await staffRow.getByRole('button', { name: 'ویرایش' }).click()
     await expect(roomInput).toHaveValue('اتاق 007')
@@ -168,6 +170,14 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(mobileStaff.locator('.staff-room')).toHaveText(editedRoom)
     await assertLayout(mobileStaff)
     await snapshot(mobileStaff, 'mobile-staff-panel')
+    for (const viewport of [{ width: 390, height: 650 }, { width: 320, height: 568 }]) {
+      await mobileStaff.setViewportSize(viewport)
+      await expect.poll(() => mobileStaff.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height)
+      for (const name of ['وارد شد', 'حضور نیافت', 'نوبت بعدی', 'بازگشت به عقب']) {
+        await expect(mobileStaff.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+      }
+    }
+    await mobileStaff.setViewportSize({ width: 390, height: 844 })
     const mobileTv = await mobile.newPage()
     await mobileTv.goto(baseURL!)
     await expect(mobileTv.locator('.ticket')).toHaveCount(6)
@@ -198,7 +208,9 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await staffContext.setOffline(false)
     await expect(tv.getByText('ارتباط برقرار است')).toBeVisible()
     await expect(engineering.locator('strong')).toHaveText('۲')
-    await expect(engineering.locator('.queue-heartbeat')).toHaveCount(0)
+    await expect(engineering.locator('.queue-heartbeat')).toHaveCount(1)
+    await expect(staffRow.locator('.recent-ticket')).toHaveCount(2)
+    await expect(staffRow.locator('.past-ticket')).toHaveText('۱حاضر')
     await expect(staff.locator('.counter strong')).toHaveText('۲')
     await expect(engineering.locator('.tv-room')).toHaveText(reconnectedRoom)
     await expect(staff.locator('.staff-room')).toHaveText(reconnectedRoom)
@@ -210,6 +222,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(engineering.locator('.queue-heartbeat')).toHaveCount(0)
     await expect(tv.getByText('غایب', { exact: true })).toHaveCount(0)
     await expect(engineering.locator('strong')).toHaveText('۲')
+    await expect(staffRow.locator('.current-ticket')).toHaveText('۲غایب')
     await snapshot(staff, 'staff-absent')
 
     // Let the real server commit, then drop the response before the browser sees it.
@@ -223,8 +236,11 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(engineering.locator('strong')).toHaveText('۳')
     await expect(staff.getByText('تغییر ثبت شد')).toBeVisible()
     await expect(mobileStaff.locator('.counter strong')).toHaveText('۳')
+    await expect(staffRow.locator('.past-ticket')).toHaveText(['۲غایب', '۱حاضر'])
     await staff.getByRole('button', { name: 'بازگشت به عقب' }).click()
     await expect(engineering.locator('strong')).toHaveText('۲')
+    await expect(staffRow.locator('.current-ticket')).toHaveText('۲غایب')
+    await expect(staffRow.locator('.past-ticket')).toHaveText('۱حاضر')
 
     await staffRow.getByRole('button', { name: 'ویرایش' }).click()
     await admin.getByLabel('ترتیب نمایش').fill('۱۲')
@@ -247,6 +263,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await admin.getByRole('button', { name: 'بازنشانی شمارنده', exact: true }).click()
     await admin.getByRole('dialog').getByRole('button', { name: 'بازنشانی شمارنده' }).click()
     await expect(engineering.locator('strong')).toHaveText('—')
+    await expect(staffRow.locator('.past-ticket')).toHaveCount(0)
     await admin.getByRole('button', { name: 'بستن', exact: true }).click()
     await staffRow.getByRole('button', { name: 'ویرایش' }).click()
     await admin.getByRole('checkbox', { name: 'نمایش دانشکده و دسترسی منشی فعال باشد' }).uncheck()
@@ -275,7 +292,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     const publicResponse = await tvContext.request.get('api/public/state')
     const publicRows = await publicResponse.json()
     expect(publicRows).toHaveLength(5)
-    expect(Object.keys(publicRows[0]).sort()).toEqual(['call_revision', 'faculty_id', 'name', 'number', 'position', 'presentation_room', 'revision', 'status'])
+    expect(Object.keys(publicRows[0]).sort()).toEqual(['awaiting_attendance', 'call_revision', 'faculty_id', 'name', 'number', 'position', 'presentation_room', 'revision', 'status'])
     expect(errors).toEqual([])
   } finally {
     await Promise.all([desktop.close(), staffContext.close(), tvContext.close(), mobile.close()])

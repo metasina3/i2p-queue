@@ -9,7 +9,7 @@ The final owner revision builds on [Design B and presentation rooms](TV-B-ROOMS.
 3. Choose «نوبت بعدی» and confirm when ready to call the next number. If the current call is still waiting for a decision, the panel displays «ابتدا وضعیت حضور تیم فعلی را مشخص کنید.»
 4. Use «بازگشت به عقب» to undo the last eligible action. Undoing attendance restores the same number to the called state.
 
-The administrator can also record attendance from the faculty queue dialog. After a no-show, TV keeps the same number in the called color and completes any heartbeat already running. A new heartbeat starts only on a new call. Only staff and administrators see the absence, and undo is recorded as a separate event. The server validates each action against the latest faculty revision inside its transaction. The queue advances only on a deliberate next action.
+The administrator can also record attendance from the faculty queue dialog. After a no-show, TV keeps the same number in the called color but stops the heartbeat immediately. An explicit absence label and the recent attendance history are only available to staff or administrators as appropriate. Undo is recorded as a separate event. The server validates each action against the latest faculty revision inside its transaction. The queue advances only on a deliberate next action.
 
 ## Display settings
 
@@ -22,6 +22,12 @@ Open «تنظیمات نمایش» in the manager panel (`/queue/admin/display` 
 | در حال ارائه | `#2d679c` |
 | غایب | `#743b52` |
 
-A new call animates the whole card. It expands by 5% on the stronger beat, eases back, and expands by 3% on the second beat. The pair repeats once after a pause and finishes in 3.6 seconds. The number field reaches red (`#b83931`) on the stronger beat and returns to the current called color. The grid reserves room for simultaneous calls. Reduced-motion mode skips the heartbeat. Reconnect snapshots, attendance, undo, room edits and palette updates produce no new heartbeat. The app plays no audio.
+A pending call animates the whole card. It expands by 5% on the stronger beat, eases back, and expands by 3% on the second beat. The 3.6-second cycle repeats until attendance is resolved. The number field reaches red (`#b83931`) on the stronger beat and returns to the current called color. The grid reserves room for simultaneous calls. Reduced-motion mode skips the heartbeat. A live snapshot resumes the heartbeat for unresolved attendance (including reconnects and undoing attendance). Disconnecting, recording presence or absence, or resetting stops it; room and palette edits do not restart the cycle. The app plays no audio.
 
 See [browser evidence and recording](QA.md#attendance-and-display-settings), [API and storage](ARCHITECTURE.md) and [operating and rollback instructions](OPERATIONS.md).
+
+### فراخوان ادامه‌دار و نمایش فشرده منشی
+
+تا زمانی که منشی حضور یا غیبت نوبت فراخوان‌شده را ثبت نکرده است، ضربان صفحه نمایش و پنل منشی ادامه دارد؛ پس از رفرش یا اتصال مجدد نیز وضعیت جاری مبناست. هنگام قطع اتصال، نمای آخرین نوبت بدون حرکت حفظ می‌شود. در سیستم‌هایی که کاهش حرکت را ترجیح می‌دهند، نمایش ثابت و رنگ‌بندی حفظ می‌شود. غیبت روی نمایش عمومی برچسب جدا ندارد، اما ضربان متوقف می‌شود.
+
+در پنل مدیر، نوبت فعلی و حداکثر سه نوبت قبلی همان دور، با نتیجه واقعی حضور و رنگ ذخیره‌شده نمایش داده می‌شوند. بازگشت به عقب و بازنشانی شمارنده بلافاصله این خلاصه را اصلاح می‌کنند. در پنل منشی، کنترل‌ها در نمای اول هستند؛ راهنمای نصب و نمایش رمز در پنجره جدا باز می‌شوند.

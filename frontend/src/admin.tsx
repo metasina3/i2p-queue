@@ -4,6 +4,7 @@ import { actionLabel, api, ApiError, asciiDigits, errorMessage, fa, numberText, 
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
 import { CredentialExport, FacultyAccess, FacultyQR } from './access'
 import { DisplaySettings } from './display'
+import { numberStyle, type StateColors } from './palette'
 import { useCommand, useLive, type Commands } from './live'
 
 type Section = 'faculties' | 'events'
@@ -20,6 +21,19 @@ function randomPIN() {
 function asPosition(value: string) {
   const adjusted = value.trim().replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) & 15))
   return /^\d{1,4}$/.test(adjusted) ? Number(adjusted) : 0
+}
+
+function RecentTickets({ faculty, colors }: { faculty: AdminFaculty, colors: StateColors }) {
+  const prior = faculty.recent_attendance ?? []
+  return <div className="recent-tickets" aria-label="نوبت فعلی و سه نوبت قبلی">
+    <div className="recent-ticket current-ticket" style={numberStyle(colors[faculty.status])} aria-label={'نوبت فعلی ' + numberText(faculty) + '، ' + statusLabel[faculty.status]}>
+      <strong>{numberText(faculty)}</strong><small>{faculty.status === 'called' ? 'در انتظار' : statusLabel[faculty.status]}</small>
+    </div>
+    {prior.map(outcome => <div key={outcome.number} className="recent-ticket past-ticket" style={numberStyle(colors[outcome.status])}
+      aria-label={'نوبت ' + fa(outcome.number) + '، ' + (outcome.status === 'presenting' ? 'حاضر' : outcome.status === 'absent' ? 'غایب' : 'نامشخص')}>
+      <strong>{fa(outcome.number)}</strong><small>{outcome.status === 'presenting' ? 'حاضر' : outcome.status === 'absent' ? 'غایب' : 'نامشخص'}</small>
+    </div>)}
+  </div>
 }
 
 export function Admin({ expired, logout }: { expired: () => void, logout: () => void }) {
@@ -96,17 +110,15 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
             </div>
           </div>
           {live.faculties.length > 0 && <div className="faculty-table">
-            <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>ترتیب</span><span>شماره جاری</span><span>وضعیت</span><span>مدیریت</span></div>
+            <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>نوبت فعلی و سه نوبت قبلی</span><span>مدیریت</span></div>
             <ul aria-label="فهرست دانشکده‌ها">
               {live.faculties.map(f => <li className="faculty-row" key={f.faculty_id}>
                 <div className="faculty-name">
                   <div><strong><bdi>{f.name}</bdi></strong>
                     {f.presentation_room && <small className="faculty-room"><bdi>{roomText(f.presentation_room)}</bdi></small>}
-                  </div><small>{f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست</small>
+                  </div><small>{f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست · ترتیب {fa(f.position)}</small>
                 </div>
-                <span className="order"><span className="narrow-only">ترتیب </span>{fa(f.position)}</span>
-                <strong className="table-number"><span className="sr-only">شماره جاری </span>{numberText(f)}</strong>
-                <span className={`state-label state-${f.status}`}><i aria-hidden="true" />{statusLabel[f.status]}</span>
+                <RecentTickets faculty={f} colors={live.palette} />
                 <div className="row-actions">
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'queue', faculty: f })}>نوبت</button>
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'edit', faculty: f })}>ویرایش</button>

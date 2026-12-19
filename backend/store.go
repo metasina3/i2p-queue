@@ -397,14 +397,15 @@ func (s *store) rotateAdmin(ctx context.Context, user, password string) error {
 }
 
 type publicFaculty struct {
-	ID               int64  `json:"faculty_id"`
-	Name             string `json:"name"`
-	PresentationRoom string `json:"presentation_room,omitempty"`
-	Position         int    `json:"position"`
-	Number           int    `json:"number"`
-	Status           string `json:"status"`
-	Revision         int64  `json:"revision"`
-	CallRevision     int64  `json:"call_revision,omitempty"`
+	ID                 int64  `json:"faculty_id"`
+	Name               string `json:"name"`
+	PresentationRoom   string `json:"presentation_room,omitempty"`
+	Position           int    `json:"position"`
+	Number             int    `json:"number"`
+	Status             string `json:"status"`
+	Revision           int64  `json:"revision"`
+	CallRevision       int64  `json:"call_revision,omitempty"`
+	AwaitingAttendance bool   `json:"awaiting_attendance,omitempty"`
 }
 
 type faculty struct {

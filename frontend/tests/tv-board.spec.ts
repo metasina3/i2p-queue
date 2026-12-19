@@ -212,7 +212,7 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     const displays = await Promise.all(sizes.map(async viewport => {
       const page = await context.newPage()
       await page.setViewportSize(viewport)
-      await page.emulateMedia({ colorScheme: 'dark' })
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
       await page.goto('./')
       await page.evaluate(() => document.fonts.ready)
       await expect(page.getByRole('status')).toHaveClass('tv-status live')
@@ -274,7 +274,7 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         await capture(ultraHD, 'tv-board-11-4k')
         const mobile = await context.newPage()
         await mobile.setViewportSize({ width: 390, height: 844 })
-        await mobile.emulateMedia({ colorScheme: 'dark' })
+        await mobile.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
         await mobile.goto('./')
         await expect(mobile.locator('.ticket')).toHaveCount(11)
         await mobile.evaluate(() => document.fonts.ready)
@@ -306,11 +306,12 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     const animated = fullHD.locator('.ticket').first().locator('.queue-heartbeat')
     const reduced = ultraHD.locator('.ticket').first().locator('.queue-heartbeat')
     await expect(animated).toHaveCSS('animation-duration', '3.6s')
-    await expect(animated).toHaveCSS('animation-iteration-count', '1')
+    await expect(animated).toHaveCSS('animation-iteration-count', 'infinite')
     for (const page of displays) {
-      await expect(page.locator('.queue-heartbeat')).toHaveCount(2)
+      await expect(page.locator('.ticket').nth(0).locator('.queue-heartbeat')).toHaveCount(1)
+      await expect(page.locator('.ticket').nth(1).locator('.queue-heartbeat')).toHaveCount(1)
       const peak = await page.evaluate(() => {
-        const cards = [...document.querySelectorAll<HTMLElement>('.queue-heartbeat')]
+        const cards = [...document.querySelectorAll<HTMLElement>('.ticket:nth-child(-n+2) .queue-heartbeat')]
         const [right, left] = cards.map(card => {
           const motion = card.getAnimations()[0]
           motion.pause()
@@ -359,13 +360,14 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     const editedOffline = await setRoom(roomOnly, 'سالن جلسات 008')
     await expect(fullHD.locator('.tv-room').first()).toHaveText('اتاق ۰۰۷')
     const latest = await act(await act(editedOffline, 'present'), 'next')
+    await fullHD.emulateMedia({ reducedMotion: 'reduce' })
     await context.setOffline(false)
     for (const page of displays) {
       await expect(page.getByRole('status')).toHaveClass('tv-status live')
       await assertBoard(page, 10)
       await expect(page.locator('.ticket').first().locator('strong')).toHaveText(numbers.format(latest.number))
       await expect(page.locator('.tv-room').first()).toHaveText('سالن جلسات ۰۰۸')
-      await expect(page.locator('.queue-heartbeat')).toHaveCount(0)
+      await expect(page.locator('.ticket').first().locator('.queue-heartbeat')).toHaveCount(1)
     }
     await capture(fullHD, 'tv-board-reconnected-10-1080')
     expect(issues).toEqual([])

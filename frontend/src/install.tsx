@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Smartphone } from 'lucide-react'
 import { url } from './api'
+import { Dialog } from './common'
 
 interface NativeInstall extends Event {
   prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }>
@@ -38,7 +39,8 @@ function dismissed() {
 }
 
 export function StaffInstall() {
-  const [open, setOpen] = useState(!dismissed())
+  const [open, setOpen] = useState(false)
+  const [suggest, setSuggest] = useState(!dismissed())
   const [isInstalled, setInstalled] = useState(installed)
   const [native, setNative] = useState(nativeInstall)
   const [feedback, setFeedback] = useState('')
@@ -64,6 +66,7 @@ export function StaffInstall() {
 
   function dismiss() {
     rememberDismissal()
+    setSuggest(false)
     setOpen(false)
   }
 
@@ -81,14 +84,15 @@ export function StaffInstall() {
   }
 
   if (isInstalled) return null
-  if (!open) return <button className="quiet" onClick={() => setOpen(true)}><Smartphone aria-hidden="true" />راهنمای نصب</button>
-  return <section className="install-tip" aria-label="افزودن به صفحه اصلی">
-    <h2><Smartphone aria-hidden="true" />افزودن به صفحه اصلی</h2>
+  return <>
+    <button className={suggest ? "" : "quiet"} onClick={() => setOpen(true)}><Smartphone aria-hidden="true" />{suggest ? 'افزودن به صفحه اصلی' : 'راهنمای نصب'}</button>
+    {open && <Dialog title="افزودن به صفحه اصلی" close={dismiss}>
     <p>{native ? 'پنل منشی را مستقیم از صفحه اصلی باز کنید' : manual}</p>
     {feedback && <small role="status">{feedback}</small>}
     <div className="buttons">
       {native && <button className="primary" onClick={() => void prompt()}>نصب برنامه</button>}
       <button className="quiet" onClick={dismiss}>بستن راهنما</button>
     </div>
-  </section>
+    </Dialog>}
+  </>
 }

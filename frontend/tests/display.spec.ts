@@ -15,7 +15,7 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: join(directory, name + '.png'), fullPage: true, animations: 'disabled' })
 }
 
-test('live display palette and attendance propagate without replaying the heartbeat', async ({ browser, baseURL }, testInfo) => {
+test('live display palette and attendance propagate with continuous pending-attendance heartbeat', async ({ browser, baseURL }, testInfo) => {
   const origin = new URL(baseURL!).origin
   const headers = { Origin: origin }
   const options = { baseURL, viewport: { width: 1440, height: 900 } }
@@ -83,9 +83,18 @@ test('live display palette and attendance propagate without replaying the heartb
       return { duration, iterations, scales: current.getKeyframes()
         .filter(frame => frame.transform !== 'scale(1)').map(frame => frame.transform) }
     })
-    expect(animation).toEqual({ duration: 3600, iterations: 1, scales: ['scale(1.05)', 'scale(1.03)', 'scale(1.05)', 'scale(1.03)'] })
+    expect(animation).toEqual({ duration: 3600, iterations: Infinity, scales: ['scale(1.05)', 'scale(1.03)', 'scale(1.05)', 'scale(1.03)'] })
     const cell = await card.boundingBox()
-    await pulse.evaluate(el => el.getAnimations()[0].pause())
+    await pulse.evaluate(el => {
+      const motion = el.getAnimations()[0]
+      motion.pause()
+      motion.currentTime = 3924
+    })
+    expect(await pulse.evaluate(el => getComputedStyle(el).transform)).not.toBe('matrix(1, 0, 0, 1, 0, 0)')
+    const reopened = await viewer.newPage()
+    await reopened.goto('./')
+    await expect(reopened.locator('.ticket').filter({ hasText: facultyName }).locator('.queue-heartbeat')).toHaveCount(1)
+    await reopened.close()
 
     await colorPicker.fill(liveColor)
     await setup.getByRole('button', { name: 'ذخیرهٔ رنگ‌ها' }).click()
@@ -113,9 +122,8 @@ test('live display palette and attendance propagate without replaying the heartb
     await expect(card).toHaveClass(/state-called/)
     await expect(tv.getByText('غایب', { exact: true })).toHaveCount(0)
     await expect(field.locator('strong')).toHaveText('۱')
-    expect(await pulseNode?.evaluate(el => el.isConnected && el.getAnimations()[0]?.playState)).toBe('paused')
-    await pulse.evaluate(el => el.getAnimations()[0].play())
-    await expect(pulse).toHaveCount(0, { timeout: 5000 })
+    await expect(pulse).toHaveCount(0)
+    await expect(operator.locator('.queue-heartbeat')).toHaveCount(0)
     await expect(field).toHaveCSS('background-color', 'rgb(255, 215, 86)')
     await expect(field.locator('strong')).toHaveCSS('color', 'rgb(0, 0, 0)')
     await capture(remote, 'staff-absent-mobile')
@@ -143,7 +151,7 @@ test('live display palette and attendance propagate without replaying the heartb
     await operator.getByRole('button', { name: 'بازگشت به عقب' }).click()
     await expect(remote.getByRole('button', { name: 'وارد شد' })).toBeEnabled()
     await expect(card).toHaveClass(/state-called/)
-    await expect(pulse).toHaveCount(0)
+    await expect(pulse).toHaveCount(1)
     await remote.getByRole('button', { name: 'وارد شد' }).click()
     await expect(card).toHaveClass(/state-presenting/)
     await expect(operator.getByRole('button', { name: 'وارد شد' })).toHaveAttribute('aria-pressed', 'true')
@@ -161,7 +169,10 @@ test('live display palette and attendance propagate without replaying the heartb
       await expect(target.locator('strong')).toHaveText('۲')
       const overlay = target.locator('.queue-heartbeat')
       await expect(overlay).toHaveCount(1)
-      await expect(overlay).toHaveCount(0, { timeout: 5000 })
+      await video.waitForTimeout(4000)
+      await expect(overlay).toHaveCount(1)
+      await operator.getByRole('button', { name: 'وارد شد' }).click()
+      await expect(overlay).toHaveCount(0)
       await video.waitForTimeout(500)
       const clip = video.video()!
       await recording.close()

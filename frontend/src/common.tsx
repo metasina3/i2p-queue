@@ -11,8 +11,8 @@ export function Brand() {
   </div>
 }
 
-export function Header({ logout }: { logout?: () => void }) {
-  return <header className="shell-header"><Brand />
+export function Header({ logout, compact = false }: { logout?: () => void, compact?: boolean }) {
+  return <header className={compact ? "shell-header compact-header" : "shell-header"}><Brand />
     <nav aria-label="پیوندهای سامانه">
       <a href={url()}>نمایشگر عمومی <ArrowUpRight aria-hidden="true" /></a>
       {logout && <button className="quiet" onClick={logout}>خروج <LogOut aria-hidden="true" /></button>}
@@ -34,19 +34,15 @@ export function NumberField({ faculty, colors }: { faculty: PublicFaculty, color
   </div>
 }
 
-export function QueueCard({ pulse, children }: { pulse?: number, children: ReactNode }) {
-  const [finished, setFinished] = useState(false)
-  const animate = pulse !== undefined && !finished
-  return <div className={animate ? 'queue-card queue-heartbeat' : 'queue-card'} onAnimationEnd={event => {
-    if (event.target === event.currentTarget && event.animationName === 'queue-heartbeat') setFinished(true)
-  }}>{children}</div>
+export function QueueCard({ heartbeat, children }: { heartbeat?: boolean, children: ReactNode }) {
+  return <div className={heartbeat ? 'queue-card queue-heartbeat' : 'queue-card'}>{children}</div>
 }
 
-export function Counter({ faculty, colors, pulse, staff = false }: {
-  faculty: PublicFaculty, colors: StateColors, pulse?: number, staff?: boolean
+export function Counter({ faculty, colors, heartbeat, staff = false }: {
+  faculty: PublicFaculty, colors: StateColors, heartbeat?: boolean, staff?: boolean
 }) {
   return <div className={`counter state-${faculty.status}`}>
-    <QueueCard key={pulse} pulse={pulse}>
+    <QueueCard heartbeat={heartbeat}>
       <div className="counter-heading">
         {staff && <h1><bdi>{faculty.name}</bdi></h1>}
         {staff && faculty.presentation_room && <p className="staff-room room-line"><bdi>{roomText(faculty.presentation_room)}</bdi></p>}

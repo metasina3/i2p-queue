@@ -3,7 +3,6 @@ import { api, ApiError, errorMessage, type Faculty, type PublicFaculty, type Rol
 import { defaultColors, validPalette, type Palette } from './palette'
 
 type Link = 'connecting' | 'live' | 'offline'
-type Pulse = Record<number, number>
 
 function forPublicDisplay<T extends PublicFaculty>(faculties: T[]): T[] {
   return faculties.map(faculty => faculty.status === 'absent' ? { ...faculty, status: 'called' } : faculty)
@@ -26,7 +25,6 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
   const [faculties, setFaculties] = useState<T[]>(cached?.faculties ?? [])
   const [palette, setPalette] = useState<Palette>(cached?.palette ?? { ...defaultColors, revision: 1 })
   const [link, setLink] = useState<Link>('connecting')
-  const [pulse, setPulse] = useState<Pulse>({})
   const [received, setReceived] = useState(false)
   const expired = useRef(onExpired)
   expired.current = onExpired
@@ -34,7 +32,6 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
   useEffect(() => {
     let disposed = false
     let hasSnapshot = false
-    let previous: T[] | undefined
     let tries = 0
     let socket: WebSocket | undefined
     let retry: ReturnType<typeof setTimeout>
@@ -52,8 +49,6 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
       if (scope) endpoint.searchParams.set('scope', scope)
       const active = new WebSocket(endpoint)
       socket = active
-      previous = undefined
-      setPulse({})
       watchdog = setTimeout(() => active.close(), 24_000)
 
       active.onmessage = event => {
@@ -63,20 +58,6 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
         const faculties = scope ? packet.faculties : forPublicDisplay(packet.faculties)
         clearTimeout(watchdog)
         watchdog = setTimeout(() => active.close(), 24_000)
-        if (scope !== 'admin' && previous) {
-          const past = new Map(previous.map(f => [f.faculty_id, f]))
-          setPulse(value => {
-            const next: Pulse = {}
-            for (const f of faculties) {
-              if (f.status !== 'called' || !f.call_revision) continue
-              const old = past.get(f.faculty_id)
-              if ((old && f.call_revision > (old.call_revision ?? 0)) || value[f.faculty_id] === f.call_revision) {
-                next[f.faculty_id] = f.call_revision
-              }
-            }
-            return next
-          })
-        }
         const updatedPalette = validPalette(packet.palette) ? packet.palette : undefined
         if (updatedPalette) setPalette(updatedPalette)
         if (!scope) {
@@ -86,7 +67,6 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
             else localStorage.removeItem(cacheKey)
           } catch { /* A live snapshot is independent of the cache. */ }
         }
-        previous = faculties
         hasSnapshot = true
         tries = 0
         setFaculties(faculties)
@@ -137,7 +117,7 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
     }
   }, [scope, cacheKey])
 
-  return { faculties, link, palette, pulse, received }
+  return { faculties, link, palette, received }
 }
 
 interface Command {

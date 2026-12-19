@@ -320,6 +320,7 @@ func (a *server) state(ctx context.Context, tx *sql.Tx, token, role string) (any
 		pub := make([]publicFaculty, 0, len(rows))
 		for _, row := range rows {
 			view := row.publicFaculty
+			view.AwaitingAttendance = view.Status == "called"
 			if view.Status == "absent" {
 				view.Status = "called"
 			}

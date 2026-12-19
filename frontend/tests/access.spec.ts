@@ -99,6 +99,7 @@ test('faculty access, session revocation, downloads and staff installation', asy
     const cookie = (await mobile.cookies()).find(value => value.name === 'i2p_queue_session')
     expect(cookie).toMatchObject({ secure, httpOnly: true, sameSite: 'Strict' })
     expect(sockets.some(value => value.startsWith(secure ? 'wss:' : 'ws:'))).toBe(true)
+    await phone.getByRole('button', { name: 'افزودن به صفحه اصلی' }).click()
     await expect(phone.getByRole('heading', { name: 'افزودن به صفحه اصلی' })).toBeVisible()
     await expect(phone.getByText(/در Safari/)).toBeVisible()
     await expect.poll(() => phone.evaluate(async () => (await navigator.serviceWorker.getRegistration(location.href))?.scope)).toBe(origin + expectedPath)
@@ -117,6 +118,7 @@ test('faculty access, session revocation, downloads and staff installation', asy
     await phone.getByRole('button', { name: 'نمایش رمز دانشکده' }).click()
     await expect(phone.getByRole('status', { name: 'رمز دانشکده' })).toHaveText(password)
     await phone.getByRole('button', { name: 'پنهان‌کردن رمز' }).click()
+    await phone.getByRole('dialog').getByRole('button', { name: 'بستن', exact: true }).click()
     expect(await phone.evaluate(() => Object.values(localStorage).some(value => value.length > 10))).toBe(false)
 
     await staff.goto(link)
