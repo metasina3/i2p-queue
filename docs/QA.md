@@ -2,6 +2,30 @@
 
 Playwright drove Chromium against the running Go application and a fresh SQLite database. The test creates synthetic faculty records and verifies browser traffic, layout and visible state. Captures contain neither submitted passwords nor session data. The screenshots are lossless WebP at their captured device sizes.
 
+## Attendance and display settings
+
+Chromium rendered the final Design B with synthetic room assignments and all four queue states. The full-screen board showed 11 faculties in rows of 4–4–3 with «ایده تا محصول دانشگاه ارومیه» centered between the three original marks. The recordings and captures are from the live app.
+
+[Watch the heartbeat recording](screenshots/attendance-display/tv-heartbeat.mp4). A staff member deliberately called ۲ for دانشکده مهندسی و فناوری. The lower-left card grows by 5% on the stronger beat, goes red, eases back and repeats the pair after a pause. The other ten cards stay in place. The 1280 × 720 clip has no audio.
+
+| Interface | Chromium captures |
+| --- | --- |
+| TV with 11 faculties | [1920 × 1080](screenshots/attendance-display/tv-board-11-1080.webp) · [3840 × 2160](screenshots/attendance-display/tv-board-11-4k.webp) · [Mobile viewport](screenshots/attendance-display/tv-board-11-mobile.webp) |
+| TV layout and recovery | [16 faculties at 4K](screenshots/attendance-display/tv-board-16-4k.webp) · [Disconnected](screenshots/attendance-display/tv-board-offline-11-1080.webp) · [Reconnected](screenshots/attendance-display/tv-board-reconnected-10-1080.webp) |
+| Staff | [Sign-in](screenshots/attendance-display/staff-login.webp) · [Awaiting attendance](screenshots/attendance-display/staff-awaiting-attendance.webp) · [Presenting](screenshots/attendance-display/staff-presenting.webp) · [Absent on mobile](screenshots/attendance-display/staff-absent-mobile.webp) · [Install guidance](screenshots/attendance-display/staff-install-mobile.webp) |
+| Administration | [Sign-in](screenshots/attendance-display/admin-login.webp) · [Roster](screenshots/attendance-display/admin-dashboard.webp) · [Create faculty](screenshots/attendance-display/admin-faculty-create.webp) · [Edit faculty](screenshots/attendance-display/admin-faculty-edit.webp) · [History](screenshots/attendance-display/admin-history.webp) |
+| Display settings | [Default palette](screenshots/attendance-display/admin-display-defaults.webp) · [Saved custom color with black foreground](screenshots/attendance-display/admin-display-custom.webp) |
+| Credentials and sessions | [Live sessions and masked QR](screenshots/attendance-display/admin-sessions-qr.webp) · [PDF and XLSX controls](screenshots/attendance-display/admin-credential-export.webp) |
+
+- Chromium verified layouts from 1 to 16 faculties at Full HD and 4K, including long titles and room labels, nine-digit counters, light mode under a system dark preference and the precise title and logo placement. The animation test measured adjacent calling cards at the 5% red peak and checked that they fit without overlap. A reduced-motion page rendered the static called color.
+- Real staff sessions exercised both attendance outcomes, undo, the blocked-next message, rejected concurrent next, missed HTTP responses and reconnect. Palette edits reached both TV and staff without a new pulse, a counter change or a queue event. Reload, reset and offline reconnection restored the correct colors. Existing browser flows covered QR login, revocation of individual and bulk sessions, password reveal, real PDF/XLSX downloads and PWA guidance.
+- Go vet and fresh race tests passed. Tests exercised simultaneous staff actions, strict color validation, role and Origin checks, idempotent retries, revision conflicts, schema migrations and SQLite restore. A schema 3 container upgraded to schema 6 on the same volume with the existing password, invite, sessions, room, call and operation replay. Restart and backup retained the new palette and queue history.
+
+- The final non-root image passed Compose at `/queue`, `/festival/rooms` and `/` with distinct app and host ports. Compose also verified backup and restore, and a live screen recovered from a container restart. The Caddy and Nginx runs passed the queue, access and settings suites over HTTPS and WSS.
+- The captures were reviewed for RTL placement and clipping at their target sizes. Credential screens were captured with empty password fields and the QR image masked. The recording uses the public board only.
+
+To record again from a disposable test instance, install Playwright FFmpeg and run `display.spec.ts` with `TEST_PULSE_VIDEO` set to a local `.webm` path. `TEST_DISPLAY_SHOTS` and `TEST_TV_SHOTS` capture the display settings and board. Run `tv-board.spec.ts` first on that instance to populate a synthetic board for the recording.
+
 ## Design B with presentation rooms
 
 These are Chromium captures of the running application with synthetic faculties and room assignments. The [owner’s Design B mockup](design/tv-b-with-rooms.webp) is the visual reference. The live captures use the same local branding, with a white title and room section above a substantial colored number field. The form captures precede password entry and contain no credentials.
