@@ -80,6 +80,8 @@ func newServer(c config, s *store) (*server, error) {
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/password", a.mutate("admin", "password"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/actions", a.mutate("admin", "action"))
 	a.api.HandleFunc("GET /api/admin/events", a.events)
+	a.api.HandleFunc("GET /api/admin/display", a.getPalette)
+	a.api.HandleFunc("PUT /api/admin/display", a.putPalette)
 	a.api.HandleFunc("POST /api/auth/staff/invite", a.redeemInvite)
 	a.api.HandleFunc("POST /api/staff/password/reveal", a.reveal("staff"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/password/reveal", a.reveal("admin"))
@@ -165,7 +167,7 @@ func (a *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "image/png")
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(icon))
-	case (path == "/" || path == "/staff" || path == "/admin") && (r.Method == "GET" || r.Method == "HEAD"):
+	case (path == "/" || path == "/staff" || path == "/admin" || path == "/admin/display") && (r.Method == "GET" || r.Method == "HEAD"):
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' "+wsOrigin(a.origin)+"; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		page := a.page
@@ -305,20 +307,15 @@ func (a *server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *server) state(ctx context.Context, token, role string) (any, error) {
+func (a *server) state(ctx context.Context, tx *sql.Tx, token, role string) (any, error) {
 	if role == "public" {
-		rows, err := faculties(ctx, a.store.db, "WHERE active=1")
+		rows, err := faculties(ctx, tx, "WHERE active=1")
 		pub := make([]publicFaculty, 0, len(rows))
 		for _, row := range rows {
 			pub = append(pub, row.publicFaculty)
 		}
 		return pub, err
 	}
-	tx, err := a.store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 	p, err := authenticate(ctx, tx, token, role)
 	if err != nil {
 		return nil, err
@@ -331,7 +328,14 @@ func (a *server) state(ctx context.Context, token, role string) (any, error) {
 
 func (a *server) getState(role string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		state, err := a.state(r.Context(), a.token(r), role)
+		ctx := r.Context()
+		tx, err := a.store.db.BeginTx(ctx, nil)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		defer tx.Rollback()
+		state, err := a.state(ctx, tx, a.token(r), role)
 		if err != nil {
 			writeError(w, err)
 			return

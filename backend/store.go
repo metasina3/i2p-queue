@@ -38,6 +38,9 @@ var schemaV3 string
 //go:embed schema-v4.sql
 var schemaV4 string
 
+//go:embed schema-v5.sql
+var schemaV5 string
+
 const (
 	sessionTTL = 12 * time.Hour
 	maxNumber  = 999999999
@@ -127,7 +130,7 @@ func (s *store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
 			return err
 		}
-	case 1, 2, 3, 4:
+	case 1, 2, 3, 4, 5:
 		var old []byte
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
 			return err
@@ -161,6 +164,11 @@ func (s *store) initialize(ctx context.Context) error {
 	}
 	if version < 4 {
 		if _, err := tx.ExecContext(ctx, schemaV4); err != nil {
+			return err
+		}
+	}
+	if version < 5 {
+		if _, err := tx.ExecContext(ctx, schemaV5); err != nil {
 			return err
 		}
 	}

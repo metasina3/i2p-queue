@@ -137,3 +137,4 @@
 - Migrated the faculty and history tables with a foreign-key integrity check. Sessions, invite access, room metadata and existing operation replay passed the migration regression.
 - `go test ./...` passed, including concurrent attendance and next operations from two staff sessions.
 - In progress: live display colors, staff controls, motion, and browser and deployment evidence.
+- Added SQLite-backed display colors and an administrator-only, revision-checked API. WebSocket snapshots read the current palette and queue data together. Permission, cross-origin rejection, strict color validation, replay, restore and queue isolation passed in Go tests.

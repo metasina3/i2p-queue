@@ -106,7 +106,7 @@ func (a *server) websocket(w http.ResponseWriter, r *http.Request) {
 	defer remove()
 	snapshot := func() bool {
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
-		state, err := a.state(ctx, token, role)
+		state, err := a.snapshot(ctx, token, role)
 		cancel()
 		deadline := time.Now().Add(3 * time.Second)
 		if err != nil {
@@ -116,10 +116,7 @@ func (a *server) websocket(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		conn.SetWriteDeadline(deadline)
-		return conn.WriteJSON(struct {
-			Type      string `json:"type"`
-			Faculties any    `json:"faculties"`
-		}{"snapshot", state}) == nil
+		return conn.WriteJSON(state) == nil
 	}
 	var staffID string
 	if role == "staff" {
@@ -163,4 +160,24 @@ func (a *server) touchSession(ctx context.Context, id string) error {
 	now := time.Now().Unix()
 	_, err := a.store.db.ExecContext(ctx, "UPDATE sessions SET last_seen=? WHERE display_id=? AND expires_at>? AND last_seen<?", now, id, now, now-9)
 	return err
+}
+
+type liveSnapshot struct {
+	Type      string         `json:"type"`
+	Faculties any            `json:"faculties"`
+	Palette   displayPalette `json:"palette"`
+}
+
+func (a *server) snapshot(ctx context.Context, token, role string) (liveSnapshot, error) {
+	tx, err := a.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return liveSnapshot{}, err
+	}
+	defer tx.Rollback()
+	state, err := a.state(ctx, tx, token, role)
+	if err != nil {
+		return liveSnapshot{}, err
+	}
+	palette, err := readPalette(ctx, tx)
+	return liveSnapshot{"snapshot", state, palette}, err
 }
