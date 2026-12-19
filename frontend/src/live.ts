@@ -158,7 +158,7 @@ export function useCommand(role: Role, online: boolean, onExpired: () => void) {
     setBusy(true)
     setNotice('')
     try {
-      await api<Faculty>(command.path, command.method, { ...command.data, operation_id: command.id })
+      await api<Faculty>(command.path, command.method, { ...command.data, operation_id: command.id }, true)
       setPending(null)
       setFailure(false)
       setNotice('تغییر ثبت شد')

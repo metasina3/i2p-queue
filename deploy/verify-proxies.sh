@@ -85,6 +85,9 @@ ENV
   curl -fsS --cacert "$qa/tls.crt" --retry 5 --retry-all-errors --retry-delay 1 -o "$qa/admin.html" "$origin$base/admin"
   grep -q '<script' "$qa/admin.html"
   [[ $(curl -sS --cacert "$qa/tls.crt" -o /dev/null -w '%{http_code}' "$origin$base/api/auth/me") == 401 ]]
+  # Let Docker bridge/veth changes settle before Chromium subscribes to netlink.
+  # Otherwise Linux Chromium can cancel arbitrary requests with ERR_NETWORK_CHANGED.
+  sleep 4
   for suite in queue access display; do
     suite_dir="$qa/playwright-$kind-$suite"
     if ! NODE_EXTRA_CA_CERTS="$qa/tls.crt" TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- "$suite.spec.ts" --output "$suite_dir"; then

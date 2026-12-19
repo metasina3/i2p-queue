@@ -62,6 +62,8 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
   }
   try {
     const admin = await desktop.newPage()
+    // A transient connection reset while checking the session must recover automatically.
+    await admin.route('**/api/auth/me', route => route.abort(), { times: 1 })
     await admin.goto('admin')
     await expect(admin.getByRole('heading', { name: 'ورود مدیر' })).toBeVisible()
     await snapshot(admin, 'admin-login')
@@ -86,6 +88,9 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(admin.getByLabel('رمز دانشکده', { exact: true })).toHaveValue(/^[0-9]{6}$/)
     await snapshot(admin, 'admin-faculty-create', true)
     await admin.getByLabel('رمز دانشکده', { exact: true }).fill('۳۴۰۲۷۱')
+    // Drop the first submission before the server sees it. The identical
+    // operation ID must be retried, creating precisely one faculty.
+    await admin.route('**/api/admin/faculties', route => route.abort(), { times: 1 })
     await admin.getByRole('button', { name: 'افزودن', exact: true }).click()
     await expect(admin.getByText(labels[0], { exact: true })).toBeVisible()
     const staffRow = admin.locator('.faculty-row').filter({ hasText: labels[0] })

@@ -98,9 +98,23 @@ async function send(path: string, method: string, body?: object): Promise<Respon
   return response
 }
 
-export async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
-  const response = await send(path, method, body)
-  return response.status === 204 ? undefined as T : response.json()
+export async function api<T>(path: string, method = 'GET', body?: object, idempotentCommand = false): Promise<T> {
+  // Retry only reads and explicitly idempotent commands with an unchanged operation ID.
+  // Never replay login, invite, export or other non-idempotent operations.
+  const safe = method === 'GET' || idempotentCommand
+  const started = Date.now()
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await send(path, method, body)
+      return response.status === 204 ? undefined as T : await response.json()
+    } catch (err) {
+      // Keep outages bounded: a full request timeout is surfaced instead of adding
+      // another long wait. Fast, transient network changes get two short retries.
+      if (!safe || attempt >= 2 || Date.now() - started > 2500 ||
+          (err instanceof ApiError && err.status < 500)) throw err
+      await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 300 : 800))
+    }
+  }
 }
 
 export async function download(path: string, body: object) {
