@@ -32,6 +32,9 @@ var schema string
 //go:embed schema-v2.sql
 var schemaV2 string
 
+//go:embed schema-v3.sql
+var schemaV3 string
+
 const (
 	sessionTTL = 12 * time.Hour
 	maxNumber  = 999999999
@@ -110,7 +113,7 @@ func (s *store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
 			return err
 		}
-	case 1, 2:
+	case 1, 2, 3:
 		var old []byte
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
 			return err
@@ -135,6 +138,11 @@ func (s *store) initialize(ctx context.Context) error {
 		}
 		if !hmac.Equal(old, s.encryptionCheck) {
 			return errors.New("FACULTY_PASSWORD_ENCRYPTION_KEY does not match this database")
+		}
+	}
+	if version < 3 {
+		if _, err := tx.ExecContext(ctx, schemaV3); err != nil {
+			return err
 		}
 	}
 	var admins int
@@ -301,12 +309,13 @@ func (s *store) rotateAdmin(ctx context.Context, user, password string) error {
 }
 
 type publicFaculty struct {
-	ID       int64  `json:"faculty_id"`
-	Name     string `json:"name"`
-	Position int    `json:"position"`
-	Number   int    `json:"number"`
-	Status   string `json:"status"`
-	Revision int64  `json:"revision"`
+	ID               int64  `json:"faculty_id"`
+	Name             string `json:"name"`
+	PresentationRoom string `json:"presentation_room,omitempty"`
+	Position         int    `json:"position"`
+	Number           int    `json:"number"`
+	Status           string `json:"status"`
+	Revision         int64  `json:"revision"`
 }
 
 type faculty struct {
@@ -315,13 +324,13 @@ type faculty struct {
 	CanUndo bool `json:"can_undo"`
 }
 
-const facultyFields = "id,name,position,number,status,revision,active,can_undo"
+const facultyFields = "id,name,presentation_room,position,number,status,revision,active,can_undo"
 
 type scanner interface{ Scan(...any) error }
 
 func readFaculty(row scanner) (faculty, error) {
 	var f faculty
-	err := row.Scan(&f.ID, &f.Name, &f.Position, &f.Number, &f.Status, &f.Revision, &f.Active, &f.CanUndo)
+	err := row.Scan(&f.ID, &f.Name, &f.PresentationRoom, &f.Position, &f.Number, &f.Status, &f.Revision, &f.Active, &f.CanUndo)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errMissing
 	}
@@ -346,14 +355,32 @@ func faculties(ctx context.Context, q querier, where string, args ...any) ([]fac
 }
 
 type mutation struct {
-	OperationID string `json:"operation_id"`
-	Revision    int64  `json:"expected_revision"`
-	Action      string `json:"action,omitempty"`
-	Name        string `json:"name,omitempty"`
-	Position    int    `json:"position,omitempty"`
-	Active      *bool  `json:"active,omitempty"`
-	Password    string `json:"password,omitempty"`
-	Confirm     bool   `json:"confirm,omitempty"`
+	OperationID      string  `json:"operation_id"`
+	Revision         int64   `json:"expected_revision"`
+	Action           string  `json:"action,omitempty"`
+	Name             string  `json:"name,omitempty"`
+	Position         int     `json:"position,omitempty"`
+	Active           *bool   `json:"active,omitempty"`
+	Password         string  `json:"password,omitempty"`
+	Confirm          bool    `json:"confirm,omitempty"`
+	PresentationRoom *string `json:"presentation_room,omitempty"`
+}
+
+func normalizePresentationRoom(value string) (string, error) {
+	if !utf8.ValidString(value) || strings.ContainsFunc(value, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) ||
+			(unicode.Is(unicode.Cf, r) && r != '\u200c' && r != '\u200d')
+	}) {
+		return "", errInvalid
+	}
+	value = strings.TrimSpace(value)
+	if utf8.RuneCountInString(value) > 80 {
+		return "", errInvalid
+	}
+	if value == "اتاق" {
+		return "", nil
+	}
+	return value, nil
 }
 
 func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, m mutation) (faculty, bool, error) {
@@ -364,6 +391,14 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 	p, err := authenticate(ctx, s.db, token, role)
 	if err != nil {
 		return f, false, err
+	}
+	if m.PresentationRoom != nil {
+		if role != "admin" {
+			return f, false, errForbidden
+		}
+		if kind != "create" && kind != "edit" {
+			return f, false, errInvalid
+		}
 	}
 	if role == "staff" {
 		id = p.FacultyID
@@ -427,6 +462,13 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 			strings.ContainsFunc(name, func(r rune) bool { return (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) && r != '\u200c' }) {
 			return f, false, errInvalid
 		}
+		room := f.PresentationRoom
+		if m.PresentationRoom != nil {
+			room, err = normalizePresentationRoom(*m.PresentationRoom)
+			if err != nil {
+				return f, false, err
+			}
+		}
 		active := true
 		if m.Active != nil {
 			active = *m.Active
@@ -437,12 +479,12 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 			return f, false, errAction
 		}
 		if kind == "create" {
-			err = tx.QueryRowContext(ctx, "INSERT INTO faculties(name,position,active,updated_at) VALUES(?,?,?,?) RETURNING id", name, m.Position, active, now).Scan(&id)
+			err = tx.QueryRowContext(ctx, "INSERT INTO faculties(name,presentation_room,position,active,updated_at) VALUES(?,?,?,?,?) RETURNING id", name, room, m.Position, active, now).Scan(&id)
 			if err == nil {
 				err = s.setStaffCredential(ctx, tx, id, m.Password, verifier)
 			}
 		} else {
-			_, err = tx.ExecContext(ctx, "UPDATE faculties SET name=?,position=?,active=?,updated_at=?,revision=revision+1 WHERE id=?", name, m.Position, active, now, id)
+			_, err = tx.ExecContext(ctx, "UPDATE faculties SET name=?,presentation_room=?,position=?,active=?,updated_at=?,revision=revision+1 WHERE id=?", name, room, m.Position, active, now, id)
 			if err == nil && f.Active && !active {
 				err = invalidateFacultyAccess(ctx, tx, id)
 				if err == nil {

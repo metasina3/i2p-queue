@@ -120,3 +120,8 @@
 ## Owner selected design B and added presentation rooms — 2026-12-19
 - Owner selected the two-section scoreboard concept (white faculty/location area with large white numbers on semantic red/green surfaces). Added a synthetic design mockup and the explicit room-field specification in [TV-B-ROOMS.md](TV-B-ROOMS.md).
 - Implementation and acceptance pending. Room assignments in the reference image are placeholders, not actual event locations; the existing application has not been changed by this documentation commit.
+
+## Design B and presentation rooms
+
+- Resumed `codex/i2p-queue` at owner reference commit `32aa269`. SQLite schema 3 adds the optional public `presentation_room` label. Admin create/edit uses the existing revision-checked transaction and committed WebSocket snapshot. Omitted or null edit fields keep the stored label, and an empty string or the unchanged «اتاق» prefix clears it.
+- Go vet and race tests passed. The v2-to-v3 test keeps a queued number, Argon2id-backed credential, active session, reusable QR invite and prior operation replay. Additional tests cover Unicode and control characters, API scoping, conflict recovery between a room edit and a staff action, and SQLite backup/restore. Design B, browser captures and deployment regression are in progress.
