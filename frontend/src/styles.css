@@ -443,3 +443,18 @@ dialog .queue-controls { margin-block: 12px; }
   .faculty-name { grid-column: 1 / -1; }
   .row-actions { grid-row: 3; grid-column: 1 / -1; }
 }
+
+/* Short phone viewports leave room for feedback without scrolling the controls. */
+@media (max-width: 620px) and (max-height: 680px) {
+  .compact-header { min-block-size: 48px; padding-block: 0; }
+  .staff { padding-block: 4px; }
+  .staff .page-title { margin-block-end: 4px; }
+  .staff .connection { min-block-size: 28px; }
+  .staff-work { gap: 8px; }
+  .staff .counter-heading { gap: 2px; padding-block: 4px; }
+  .staff .counter .number-field { min-block-size: 64px; }
+  .staff .counter .number-field strong { font-size: min(3rem, calc(145cqi / var(--number-figures))); }
+  .staff .counter .state-label { padding-block: 2px; }
+  .staff .attendance-icon { inline-size: 44px; block-size: 44px; }
+  .staff-tools { margin-block-start: 4px; }
+}
