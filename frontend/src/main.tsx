@@ -48,7 +48,7 @@ function Login({ role, signedIn, note }: { role: Role, signedIn: () => void, not
       <form className="login-form" onSubmit={submit}>
         {admin && <label>نام کاربری<input dir="ltr" name="username" required maxLength={48} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>}
         <label>{admin ? 'رمز عبور' : 'رمز دانشکده'}<input dir="ltr" name="password" type="password" required maxLength={128} inputMode={admin || legacyPassword ? 'text' : 'numeric'} autoComplete="current-password" /></label>
-        {!admin && <button className="quiet legacy-password" type="button" onClick={() => setLegacyPassword(value => !value)}>{legacyPassword ? 'ورود با کد عددی' : 'رمز قدیمی دارم'}</button>
+        {!admin && <button className="quiet legacy-password" type="button" onClick={() => setLegacyPassword(value => !value)}>{legacyPassword ? 'ورود با کد عددی' : 'رمز قدیمی دارم'}</button>}
         {message && <p className="feedback failure" role="status">{message}</p>}
         <button className="primary" disabled={busy}>{busy ? 'در حال ورود' : 'ورود'}<ArrowLeft aria-hidden="true" /></button>
       </form>
