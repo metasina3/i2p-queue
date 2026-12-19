@@ -80,8 +80,21 @@ ENV
   for mark in i2p university campus; do
     cmp "$repo/assets/branding/$mark.webp" <(curl -fsS --cacert "$qa/tls.crt" "$origin$base/branding/$mark.webp")
   done
+  # Verify the protected page and actual unauthenticated API before starting the browser.
+  # Health and logos alone do not prove that the application routes are ready.
+  curl -fsS --cacert "$qa/tls.crt" --retry 5 --retry-all-errors --retry-delay 1 -o "$qa/admin.html" "$origin$base/admin"
+  grep -q '<script' "$qa/admin.html"
+  [[ $(curl -sS --cacert "$qa/tls.crt" -o /dev/null -w '%{http_code}' "$origin$base/api/auth/me") == 401 ]]
   for suite in queue access display; do
-    NODE_EXTRA_CA_CERTS="$qa/tls.crt" TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- "$suite.spec.ts" --output "$qa/playwright-$kind-$suite"
+    suite_dir="$qa/playwright-$kind-$suite"
+    if ! NODE_EXTRA_CA_CERTS="$qa/tls.crt" TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- "$suite.spec.ts" --output "$suite_dir"; then
+      printf '\nProxy acceptance failed: %s (%s)\n' "$kind" "$suite" >&2
+      # Fixture-only diagnostics; preserve them before the temporary directory is removed.
+      find "$suite_dir" -name error-context.md -type f -print -exec head -n 100 {} \; >&2
+      docker logs --tail 100 "$proxy" >&2 || true
+      docker logs --tail 100 "$queue" >&2 || true
+      exit 1
+    fi
   done
   docker rm -fv "$proxy" "$queue" >/dev/null
   printf 'Verified %s HTTPS and WSS at %s.\n' "$kind" "$base"

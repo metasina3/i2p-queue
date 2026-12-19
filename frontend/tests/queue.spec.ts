@@ -40,7 +40,21 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
   const errors: string[] = []
   for (const context of [desktop, staffContext, tvContext, mobile]) {
     context.on('page', page => {
-      page.on('pageerror', err => errors.push(err.message))
+      page.on('pageerror', err => {
+        errors.push(err.message)
+        console.error('Browser error:', err.message)
+      })
+      // Report failing fixture requests without query strings or credentials.
+      page.on('requestfailed', request => {
+        const path = new URL(request.url()).pathname
+        console.warn('Browser request failed:', path, request.failure()?.errorText)
+      })
+      page.on('response', response => {
+        if (response.status() >= 500) console.warn('Browser HTTP error:', response.status(), new URL(response.url()).pathname)
+      })
+      page.on('websocket', socket => {
+        socket.on('socketerror', error => console.warn('Browser WebSocket error:', error))
+      })
       page.on('console', message => {
         if (message.type() === 'error' && /Content Security Policy|Mixed Content/.test(message.text())) errors.push(message.text())
       })

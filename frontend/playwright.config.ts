@@ -12,6 +12,9 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: origin + prefix + '/',
+    // Use the full Chromium browser (new headless mode) for TLS/WSS acceptance.
+    // The pinned ephemeral certificate remains scoped to the test process.
+    channel: process.env.TEST_TLS_SPKI ? 'chromium' : undefined,
     launchOptions: {
       executablePath: process.env.CHROMIUM_PATH,
       args: process.env.TEST_TLS_SPKI ? ['--ignore-certificate-errors-spki-list=' + process.env.TEST_TLS_SPKI] : [],
