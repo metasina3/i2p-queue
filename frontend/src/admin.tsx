@@ -1,8 +1,9 @@
-import { Building2, ClipboardList, Download, Plus } from 'lucide-react'
+import { Building2, ClipboardList, Download, Palette, Plus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { actionLabel, api, ApiError, errorMessage, fa, numberText, roomText, statusLabel, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
+import { actionLabel, api, ApiError, errorMessage, fa, numberText, roomText, statusLabel, url, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
 import { CredentialExport, FacultyAccess } from './access'
+import { DisplaySettings } from './display'
 import { useCommand, useLive, type Commands } from './live'
 
 type Section = 'faculties' | 'events'
@@ -18,7 +19,8 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
   const live = useLive<AdminFaculty>('admin', expired)
   const online = live.link === 'live'
   const command = useCommand('admin', online, expired)
-  const [section, setSection] = useState<Section>('faculties')
+  const display = window.location.pathname === url('admin/display')
+  const [section, setSection] = useState<Section>(window.location.hash === '#events' ? 'events' : 'faculties')
   const [exportOpen, setExportOpen] = useState(false)
   const [editor, setEditor] = useState<Editor>()
   const [events, setEvents] = useState<QueueEvent[]>([])
@@ -29,7 +31,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
   const blocked = !online || command.busy || command.pending
 
   useEffect(() => {
-    if (section !== 'events' || !online) return
+    if (display || section !== 'events' || !online) return
     let disposed = false
     setEventLoading(true)
     setEventError('')
@@ -41,7 +43,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       else setEventError(errorMessage(err))
     }).finally(() => { if (!disposed) setEventLoading(false) })
     return () => { disposed = true }
-  }, [section, online, historyVersion, expired])
+  }, [display, section, online, historyVersion, expired])
 
   const selected = editor && editor.kind !== 'create' && live.faculties.find(f => f.faculty_id === editor.faculty.faculty_id)
   const suggestedPosition = Math.min(9999, Math.max(0, ...live.faculties.map(f => f.position)) + 1)
@@ -58,17 +60,25 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       <aside className="admin-side">
         <span>پنل مدیر</span>
         <nav aria-label="بخش‌های مدیریت">
-          <button className={section === 'faculties' ? 'current' : 'quiet'} aria-current={section === 'faculties' ? 'page' : undefined}
-            onClick={() => setSection('faculties')}><Building2 aria-hidden="true" />دانشکده‌ها</button>
-          <button className={section === 'events' ? 'current' : 'quiet'} aria-current={section === 'events' ? 'page' : undefined}
-            onClick={() => setSection('events')}><ClipboardList aria-hidden="true" />تاریخچه نوبت‌ها</button>
+          {display ? <>
+            <a href={url('admin')}><Building2 aria-hidden="true" />دانشکده‌ها</a>
+            <a href={url('admin') + '#events'}><ClipboardList aria-hidden="true" />تاریخچه نوبت‌ها</a>
+          </> : <>
+            <button className={section === 'faculties' ? 'current' : 'quiet'} aria-current={section === 'faculties' ? 'page' : undefined}
+              onClick={() => setSection('faculties')}><Building2 aria-hidden="true" />دانشکده‌ها</button>
+            <button className={section === 'events' ? 'current' : 'quiet'} aria-current={section === 'events' ? 'page' : undefined}
+              onClick={() => setSection('events')}><ClipboardList aria-hidden="true" />تاریخچه نوبت‌ها</button>
+          </>}
+          <a href={url('admin/display')} className={display ? 'current' : undefined} aria-current={display ? 'page' : undefined}>
+            <Palette aria-hidden="true" />تنظیمات نمایش
+          </a>
         </nav>
       </aside>
       <main className="admin-main">
         <header className="page-title">
-          <h1>{section === 'faculties' ? 'دانشکده‌ها' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
+          <h1>{display ? 'تنظیمات نمایش' : section === 'faculties' ? 'دانشکده‌ها' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
         </header>
-        {section === 'faculties' ? <>
+        {display ? <DisplaySettings palette={live.palette} online={online} expired={expired} /> : section === 'faculties' ? <>
           <div className="list-toolbar">
             <p>{live.received ? `${fa(live.faculties.filter(f => f.active).length)} از ${fa(live.faculties.length)} دانشکده فعال` : 'در انتظار وضعیت دانشکده‌ها'}</p>
             <div className="buttons">
@@ -120,7 +130,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       close={() => setEditor(undefined)} rotate={() => setEditor({ kind: 'password', faculty: selected })} />}
     {editor?.kind === 'queue' && selected && !confirmation && <Dialog title="کنترل نوبت دانشکده" close={() => setEditor(undefined)}>
       <p><bdi>{selected.name}</bdi></p>
-      <Counter faculty={selected} />
+      <Counter faculty={selected} colors={live.palette} />
       <QueueControls faculty={selected} role="admin" disabled={blocked}
         act={op => op === 'reset' || (op === 'next' && selected.status !== 'idle') ? setConfirmation({ faculty: selected, action: op }) : action(selected, op)} />
       <Feedback command={command} online={online} />

@@ -80,7 +80,7 @@ ENV
   for mark in i2p university campus; do
     cmp "$repo/assets/branding/$mark.webp" <(curl -fsS --cacert "$qa/tls.crt" "$origin$base/branding/$mark.webp")
   done
-  for suite in queue access; do
+  for suite in queue access display; do
     NODE_EXTRA_CA_CERTS="$qa/tls.crt" TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- "$suite.spec.ts" --output "$qa/playwright-$kind-$suite"
   done
   docker rm -fv "$proxy" "$queue" >/dev/null

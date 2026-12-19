@@ -62,7 +62,7 @@ async function readBoard(page: Page) {
           ...rect(card),
           name: text(card.querySelector('h2')!),
           room: room ? text(room) : null,
-          field: rect(card.querySelector('.tv-number')!),
+          field: rect(card.querySelector('.number-field')!),
           number: digits(card.querySelector('strong')!),
         }
       }),
@@ -201,8 +201,12 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     const seeds = [[1, 24, false], [2, 12, true], [3, 5, false], [5, 17, true], [6, 8, false], [7, 3, true], [9, 2, false], [11, 36, true], [12, 4, false]] as const
     await Promise.all(seeds.map(async ([position, target, presenting]) => {
       let faculty = fixtures.get(position)!
-      for (let number = 0; number < target; number++) faculty = await act(faculty, 'next')
+      for (let number = 0; number < target; number++) {
+        if (faculty.status === 'called') faculty = await act(faculty, 'present')
+        faculty = await act(faculty, 'next')
+      }
       if (presenting) await act(faculty, 'present')
+      else if (position === 3 || position === 9) await act(faculty, 'absent')
     }))
 
     const displays = await Promise.all(sizes.map(async viewport => {
@@ -253,8 +257,8 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
           expect(border.width).toBeLessThanOrEqual(2)
           expect(border.color).toBe('rgb(221, 118, 47)')
           expect(border.surface).toBe('rgb(255, 255, 255)')
-          for (const [status, color] of [['called', 'rgb(179, 65, 55)'], ['presenting', 'rgb(42, 112, 78)'], ['idle', 'rgb(227, 232, 229)']]) {
-            const section = page.locator(`.ticket.state-${status} .tv-number`).first()
+          for (const [status, color] of [['called', 'rgb(179, 65, 55)'], ['presenting', 'rgb(42, 112, 78)'], ['idle', 'rgb(227, 232, 229)'], ['absent', 'rgb(116, 59, 82)']]) {
+            const section = page.locator(`.ticket.state-${status} .number-field`).first()
             await expect(section).toHaveCSS('background-color', color)
             if (status !== 'idle') await expect(section.locator('strong')).toHaveCSS('color', 'rgb(255, 255, 255)')
           }
@@ -293,24 +297,26 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
 
     await fullHD.emulateMedia({ reducedMotion: 'no-preference' })
     await ultraHD.emulateMedia({ reducedMotion: 'reduce' })
-    const changed = await act(fixtures.get(1)!, 'next')
-    const animated = fullHD.locator('.ticket').first().locator('strong')
-    const reduced = ultraHD.locator('.ticket').first().locator('strong')
-    await expect(animated).toHaveClass('new-call')
-    await expect(reduced).toHaveClass('new-call')
-    expect(await animated.evaluate(el => getComputedStyle(el, '::after').animationDuration)).toBe('5.2s')
-    expect(await reduced.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none')
-    await expect(animated).toHaveText(numbers.format(changed.number))
+    const resolved = await act(fixtures.get(1)!, 'absent')
+    const changed = await act(resolved, 'next')
+    const animated = fullHD.locator('.ticket').first().locator('.queue-heartbeat')
+    const reduced = ultraHD.locator('.ticket').first().locator('.queue-heartbeat')
+    await expect(animated).toHaveCSS('animation-duration', '1.6s')
+    await expect(animated).toHaveCSS('animation-iteration-count', '1')
+    await expect(reduced).toHaveCSS('animation-name', 'none')
+    const pulseNode = await animated.elementHandle()
+    const digits = fullHD.locator('.ticket').first().locator('strong')
+    await expect(digits).toHaveText(numbers.format(changed.number))
     const roomOnly = await setRoom(changed, 'اتاق 007')
     await expect(fullHD.locator('.tv-room').first()).toHaveText('اتاق ۰۰۷')
-    await expect(animated).not.toHaveClass('new-call')
-    await expect(animated).toHaveText(numbers.format(changed.number))
+    expect(await pulseNode?.evaluate(el => el.isConnected)).toBe(true)
+    await expect(digits).toHaveText(numbers.format(changed.number))
 
     await context.setOffline(true)
     await expect(fullHD.getByRole('status')).toHaveText('اتصال قطع شده')
     await expect(ultraHD.getByRole('status')).toHaveText('اتصال قطع شده')
     expect(await assertBoard(fullHD, 11)).toEqual([4, 4, 3])
-    await expect(animated).not.toHaveClass('new-call')
+    await expect(animated).toHaveCount(0)
     const disconnectedWidth = (await readBoard(fullHD)).status.width
     expect(disconnectedWidth).toBeGreaterThan(100)
     expect(disconnectedWidth).toBeLessThan(320)
@@ -320,14 +326,14 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     await setEnabled(fixtures.get(11)!, false)
     const editedOffline = await setRoom(roomOnly, 'سالن جلسات 008')
     await expect(fullHD.locator('.tv-room').first()).toHaveText('اتاق ۰۰۷')
-    const latest = await act(editedOffline, 'next')
+    const latest = await act(await act(editedOffline, 'present'), 'next')
     await context.setOffline(false)
     for (const page of displays) {
       await expect(page.getByRole('status')).toHaveClass('tv-status live')
       await assertBoard(page, 10)
       await expect(page.locator('.ticket').first().locator('strong')).toHaveText(numbers.format(latest.number))
       await expect(page.locator('.tv-room').first()).toHaveText('سالن جلسات ۰۰۸')
-      await expect(page.locator('.new-call')).toHaveCount(0)
+      await expect(page.locator('.queue-heartbeat')).toHaveCount(0)
     }
     await capture(fullHD, 'tv-board-reconnected-10-1080')
     expect(issues).toEqual([])
@@ -356,6 +362,6 @@ test('TV fits nine Persian digits and 80-character faculty and room labels', asy
     await expect(page.locator('.ticket strong').first()).toHaveText('۹۸۷۶۵۴۳۲۱')
     await expect(page.locator('.ticket').nth(10).getByRole('heading')).toHaveText(stressName)
     await expect(page.locator('.ticket').nth(10).locator('.tv-room')).toHaveText(stressRoom)
-    await expect(page.locator('.new-call')).toHaveCount(0)
+    await expect(page.locator('.queue-heartbeat')).toHaveCount(0)
   }
 })

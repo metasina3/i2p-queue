@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Radio, Signal } from 'lucide-react'
-import { numberText, roomText, statusLabel, url, type PublicFaculty } from './api'
+import { roomText, statusLabel, url, type PublicFaculty } from './api'
 import { useLive } from './live'
+import { NumberField } from './common'
+import { displayStates, numberStyle, type StateColors } from './palette'
 import './tv.css'
 
 interface BoardSize {
@@ -57,8 +59,9 @@ function fitLabel(label: HTMLElement | null) {
   label.style.fontSize = `${Math.floor(low * 4) / 4}px`
 }
 
-function Ticket({ faculty, pulse, size, count, fontsReady }: {
+function Ticket({ faculty, colors, pulse, size, count, fontsReady }: {
   faculty: PublicFaculty
+  colors: StateColors
   pulse: number | undefined
   size: BoardSize | undefined
   count: number
@@ -66,7 +69,6 @@ function Ticket({ faculty, pulse, size, count, fontsReady }: {
 }) {
   const title = useRef<HTMLHeadingElement>(null)
   const room = useRef<HTMLParagraphElement>(null)
-  const value = numberText(faculty)
   const place = faculty.presentation_room && roomText(faculty.presentation_room)
 
   useLayoutEffect(() => {
@@ -77,18 +79,14 @@ function Ticket({ faculty, pulse, size, count, fontsReady }: {
   return <li className={`ticket state-${faculty.status}`}>
     <div className={`tv-info${place ? ' has-room' : ''}`}>
       <div className="tv-label"><h2 ref={title}><bdi>{faculty.name}</bdi></h2></div>
-      {place && <div className="tv-label"><p className="tv-room" ref={room}><bdi>{place}</bdi></p></div>}
+      {place && <div className="tv-label room-line"><p className="tv-room" ref={room}><bdi>{place}</bdi></p></div>}
     </div>
-    <div className="tv-number" style={{ '--tv-figures': value.length } as CSSProperties}>
-      <strong key={pulse ?? 0}
-        className={pulse === faculty.revision && faculty.status === 'called' ? 'new-call' : undefined}
-        aria-label={statusLabel[faculty.status] + (faculty.number ? '، نوبت ' + value : '')}>{value}</strong>
-    </div>
+    <NumberField faculty={faculty} colors={colors} pulse={pulse} />
   </li>
 }
 
 export function TV() {
-  const { faculties, link, pulse, received } = useLive<PublicFaculty>()
+  const { faculties, link, palette, pulse, received } = useLive<PublicFaculty>()
   const board = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<BoardSize>()
   const [fontsReady, setFontsReady] = useState(false)
@@ -126,14 +124,16 @@ export function TV() {
     <div className="tv-board" ref={board}>
       {faculties.length > 0
         ? <ul className="tv-grid" style={grid}>
-          {faculties.map(faculty => <Ticket key={faculty.faculty_id} faculty={faculty}
+          {faculties.map(faculty => <Ticket key={faculty.faculty_id} faculty={faculty} colors={palette}
             pulse={link === 'live' ? pulse[faculty.faculty_id] : undefined} size={size} count={faculties.length} fontsReady={fontsReady} />)}
         </ul>
         : <p className="tv-empty">{received ? 'دانشکده فعالی برای نمایش وجود ندارد' : link === 'offline' ? 'وضعیت نوبت‌ها در دسترس نیست' : 'در حال دریافت وضعیت نوبت‌ها'}</p>}
     </div>
     <div className="tv-legend" aria-label="راهنمای وضعیت نوبت">
-      <span className="tv-legend-called" dir="rtl">فراخوان‌شده</span>
-      <span className="tv-legend-presenting" dir="rtl">در حال ارائه</span>
+      {displayStates.filter(state => state !== 'idle').map(state =>
+        <span key={state} style={numberStyle(palette[state])} dir="rtl">
+          {state === 'presenting' ? 'در حال ارائه' : state === 'called' ? 'فراخوان‌شده' : statusLabel[state]}
+        </span>)}
     </div>
     <div className={`tv-status ${link}`} role="status">
       {link === 'live' ? <Signal aria-hidden="true" /> : <Radio aria-hidden="true" />}

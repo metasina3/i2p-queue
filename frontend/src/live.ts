@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorMessage, type Faculty, type PublicFaculty, type Role } from './api'
+import { defaultColors, validPalette, type Palette } from './palette'
 
 type Link = 'connecting' | 'live' | 'offline'
 type Pulse = Record<number, number>
@@ -7,16 +8,19 @@ type Pulse = Record<number, number>
 function readCache(key: string) {
   try {
     const raw = localStorage.getItem(key)
-    if (!raw || raw.length > 48_000) return []
-    const { saved, faculties } = JSON.parse(raw)
-    if (Date.now() - saved < 24 * 60 * 60_000 && Array.isArray(faculties)) return faculties
+    if (!raw || raw.length > 48_000) return
+    const { saved, faculties, palette } = JSON.parse(raw)
+    if (Date.now() - saved < 24 * 60 * 60_000 && Array.isArray(faculties)) {
+      return { faculties, palette: validPalette(palette) ? palette : undefined }
+    }
   } catch { /* The display works with storage disabled. */ }
-  return []
 }
 
 export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () => void) {
   const cacheKey = 'i2p-state:' + new URL(document.baseURI).pathname
-  const [faculties, setFaculties] = useState<T[]>(() => scope ? [] : readCache(cacheKey))
+  const [cached] = useState(() => scope ? undefined : readCache(cacheKey))
+  const [faculties, setFaculties] = useState<T[]>(cached?.faculties ?? [])
+  const [palette, setPalette] = useState<Palette>(cached?.palette ?? { ...defaultColors, revision: 1 })
   const [link, setLink] = useState<Link>('connecting')
   const [pulse, setPulse] = useState<Pulse>({})
   const [received, setReceived] = useState(false)
@@ -50,23 +54,29 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
 
       active.onmessage = event => {
         if (disposed || socket !== active) return
-        const packet = JSON.parse(event.data) as { type: string, faculties: T[] }
+        const packet = JSON.parse(event.data) as { type: string, faculties: T[], palette?: unknown }
         if (packet.type !== 'snapshot' || !Array.isArray(packet.faculties)) return
         clearTimeout(watchdog)
         watchdog = setTimeout(() => active.close(), 24_000)
-        if (!scope) {
-          if (previous) {
-            const past = new Map(previous.map(f => [f.faculty_id, f]))
-            const newlyCalled = packet.faculties.filter(f => {
+        if (scope !== 'admin' && previous) {
+          const past = new Map(previous.map(f => [f.faculty_id, f]))
+          setPulse(value => {
+            const next: Pulse = {}
+            for (const f of packet.faculties) {
+              if (f.status !== 'called' || !f.call_revision) continue
               const old = past.get(f.faculty_id)
-              return old && f.status === 'called' && f.number > old.number
-            })
-            if (newlyCalled.length) {
-              setPulse(value => ({ ...value, ...Object.fromEntries(newlyCalled.map(f => [f.faculty_id, f.revision])) }))
+              if ((old && f.call_revision > (old.call_revision ?? 0)) || value[f.faculty_id] === f.call_revision) {
+                next[f.faculty_id] = f.call_revision
+              }
             }
-          }
+            return next
+          })
+        }
+        const updatedPalette = validPalette(packet.palette) ? packet.palette : undefined
+        if (updatedPalette) setPalette(updatedPalette)
+        if (!scope) {
           try {
-            const raw = JSON.stringify({ saved: Date.now(), faculties: packet.faculties })
+            const raw = JSON.stringify({ saved: Date.now(), faculties: packet.faculties, palette: updatedPalette })
             if (raw.length <= 48_000) localStorage.setItem(cacheKey, raw)
             else localStorage.removeItem(cacheKey)
           } catch { /* A live snapshot is independent of the cache. */ }
@@ -122,7 +132,7 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
     }
   }, [scope, cacheKey])
 
-  return { faculties, link, pulse, received }
+  return { faculties, link, palette, pulse, received }
 }
 
 interface Command {

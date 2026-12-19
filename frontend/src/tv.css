@@ -2,9 +2,8 @@
   --tv-field: #f7f6f3;
   --tv-ink: #202834;
   --tv-muted: #52616a;
-  --tv-accent: #dd762f;
+  --tv-accent: var(--queue-border);
   --tv-line: #dedbd5;
-  --tv-called: #b34137;
   --tv-presenting: #2a704e;
   --tv-edge: clamp(12px, 2.5vw, 100px);
   --tv-gap: clamp(8px, 1.85vmin, 40px);
@@ -81,8 +80,6 @@
 }
 
 .tv .ticket {
-  --tile-field: #e3e8e5;
-  --tile-number: #52616a;
   display: grid;
   grid-template-rows: 45% minmax(0, 1fr);
   flex: 0 0 var(--tv-tile-width, 100%);
@@ -98,16 +95,6 @@
   text-align: center;
 }
 
-.tv .ticket.state-called {
-  --tile-field: var(--tv-called);
-  --tile-number: #fff;
-}
-
-.tv .ticket.state-presenting {
-  --tile-field: var(--tv-presenting);
-  --tile-number: #fff;
-}
-
 .tv-info {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -121,7 +108,7 @@
 }
 
 .tv-label,
-.tv-number {
+.tv .number-field {
   display: grid;
   place-items: center;
   min-inline-size: 0;
@@ -145,38 +132,15 @@
   font-size: min(6.2cqi, 12.5cqb, 5svmin);
 }
 
-.tv-number {
-  position: relative;
-  background: var(--tile-field);
-}
-
-.tv-number strong {
-  color: var(--tile-number);
-  font-size: min(46cqb, calc(146cqi / var(--tv-figures)), 24svmin);
+.tv .number-field strong {
+  font-size: min(46cqb, calc(146cqi / var(--number-figures)), 24svmin);
   line-height: 1.04;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.tv .state-idle .tv-number strong {
+.tv .state-idle .number-field strong {
   font-size: min(28cqb, 32cqi, 14svmin);
-}
-
-.tv-number strong.new-call::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: rgb(255 255 255 / 12%);
-  animation: tv-call-pulse 5.2s ease-in-out both;
-}
-
-@keyframes tv-call-pulse {
-  0%, 100% { opacity: 0; }
-  13% { opacity: 0.88; }
-  32% { opacity: 0.15; }
-  51% { opacity: 0.68; }
-  72% { opacity: 0.12; }
 }
 
 .tv-empty {
@@ -215,11 +179,9 @@
   inline-size: 0.9em;
   block-size: 0.9em;
   border-radius: 0.2em;
-  background: var(--legend-color);
+  background: var(--number-field);
+  border: 1px solid rgb(0 0 0 / 28%);
 }
-
-.tv-legend-called { --legend-color: var(--tv-called); }
-.tv-legend-presenting { --legend-color: var(--tv-presenting); }
 
 .tv-status {
   right: var(--tv-edge);
@@ -256,10 +218,4 @@
 
 @media (max-width: 300px) and (orientation: portrait) {
   .tv .ticket { flex-basis: 100%; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tv-number strong.new-call::after {
-    display: none;
-  }
 }

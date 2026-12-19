@@ -138,3 +138,5 @@
 - `go test ./...` passed, including concurrent attendance and next operations from two staff sessions.
 - In progress: live display colors, staff controls, motion, and browser and deployment evidence.
 - Added SQLite-backed display colors and an administrator-only, revision-checked API. WebSocket snapshots read the current palette and queue data together. Permission, cross-origin rejection, strict color validation, replay, restore and queue isolation passed in Go tests.
+- Built the centered RTL staff controls, matching Design B number and room sections, manager palette previews and a two-beat number-field pulse. Chromium passed the staff lifecycle and live display settings suites, including cross-client attendance, color change, reconnect and undo. The 1–16 TV layout matrix passed. The long-label regression exposed room-highlight insets that reduced fit at Full HD. Removed the insets and verified the nine-digit/80-character case again.
+- In progress: full image, proxy and same-volume migration runs, plus the final evidence gallery.

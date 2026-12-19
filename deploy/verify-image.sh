@@ -52,7 +52,7 @@ import sys
 with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert db.execute("SELECT COUNT(*) FROM faculties").fetchone() == (6,)
-    assert db.execute("SELECT COUNT(*) FROM queue_events").fetchone() == (7,)
+    assert db.execute("SELECT COUNT(*) FROM queue_events").fetchone() == (8,)
     assert db.execute("SELECT presentation_room FROM faculties WHERE position=12").fetchone() == ("سالن جلسات 03",)
 PY
     compose stop queue
@@ -76,6 +76,8 @@ PY
   if [[ "$label" == default ]]; then access_capture=${TEST_ACCESS_SHOTS:-}; else access_capture=; fi
   TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_ACCESS_SHOTS="$access_capture" \
     npm --prefix "$repo/frontend" test -- access.spec.ts --output "$qa/access-$label"
+  TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" \
+    npm --prefix "$repo/frontend" test -- display.spec.ts --output "$qa/display-$label"
   compose down --volumes
   printf 'Verified %s path on APP_PORT=%s and HOST_PORT=%s.\n' "$label" "$appport" "$hostport"
 done

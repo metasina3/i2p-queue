@@ -266,4 +266,16 @@ func TestAttendanceBlocksNextAcrossStaffSessions(t *testing.T) {
 	if err != nil || next.Status != "called" || next.Number != 2 || next.CallRevision != next.Revision {
 		t.Fatalf("confirmed next: %+v %v", next, err)
 	}
+
+	var checks [2]error
+	wg.Go(func() { _, _, checks[0] = run(first, "present", next.Revision, 31, false) })
+	wg.Go(func() { _, _, checks[1] = run(second, "absent", next.Revision, 32, false) })
+	wg.Wait()
+	if !((checks[0] == nil && checks[1] == errConflict) || (checks[1] == nil && checks[0] == errConflict)) {
+		t.Fatalf("concurrent attendance disagreed: %v", checks)
+	}
+	settled, err := readFaculty(s.db.QueryRow("SELECT "+facultyFields+" FROM faculties WHERE id=?", f.ID))
+	if err != nil || settled.Number != 2 || settled.CallRevision != next.CallRevision || settled.Revision != next.Revision+1 {
+		t.Fatalf("attendance race changed the call: %+v %v", settled, err)
+	}
 }

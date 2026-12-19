@@ -107,7 +107,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await staff.getByLabel('رمز دانشکده', { exact: true }).fill(staffPassword)
     await staff.getByRole('button', { name: 'ورود', exact: true }).click()
     await expect(staff.getByRole('heading', { name: labels[0] })).toBeVisible()
-    await expect(staff.getByRole('button', { name: 'ورود به جلسه' })).toBeDisabled()
+    await expect(staff.getByRole('button', { name: 'وارد شد' })).toBeDisabled()
     await expect(staff.locator('.staff-room')).toHaveText(initialRoom)
     await expect(staff.getByLabel('محل ارائه / اتاق')).toHaveCount(0)
     expect((await staffContext.request.get('api/admin/faculties')).status()).toBe(403)
@@ -120,8 +120,13 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     const latency = Date.now() - started
     console.log(`Observed first call (click to TV assertion): ${latency}ms`)
     await expect(engineering.locator('strong')).toHaveText('۱')
-    await expect(engineering.locator('strong')).toHaveClass(/new-call/)
-    await staff.getByRole('button', { name: 'ورود به جلسه' }).click()
+    await expect(engineering.locator('.queue-heartbeat')).toHaveCount(1)
+    await staff.getByRole('button', { name: 'نوبت بعدی' }).click()
+    await expect(staff.getByText('ابتدا وضعیت حضور تیم فعلی را مشخص کنید.')).toBeVisible()
+    await expect(staff.getByRole('dialog')).toHaveCount(0)
+    await expect(engineering.locator('strong')).toHaveText('۱')
+    await staff.getByRole('button', { name: 'وارد شد' }).click()
+    await expect(staff.getByRole('button', { name: 'وارد شد' })).toHaveAttribute('aria-pressed', 'true')
     await expect(engineering).toHaveClass(/state-presenting/)
     await expect(engineering.locator('strong')).toHaveText('۱')
 
@@ -135,7 +140,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(engineering.locator('.tv-room')).toHaveText(editedRoom)
     await expect(engineering).toHaveClass(/state-presenting/)
     await expect(engineering.locator('strong')).toHaveText('۱')
-    await expect(engineering.locator('.new-call')).toHaveCount(0)
+    await expect(engineering.locator('.queue-heartbeat')).toHaveCount(0)
 
     const science = (await (await desktop.request.get('api/admin/faculties')).json())[1]
     expect((await desktop.request.post(`api/admin/faculties/${science.faculty_id}/actions`, { headers, data: {
@@ -191,11 +196,17 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await staffContext.setOffline(false)
     await expect(tv.getByText('ارتباط برقرار است')).toBeVisible()
     await expect(engineering.locator('strong')).toHaveText('۲')
-    await expect(engineering.locator('strong')).not.toHaveClass(/new-call/)
+    await expect(engineering.locator('.queue-heartbeat')).toHaveCount(0)
     await expect(staff.locator('.counter strong')).toHaveText('۲')
     await expect(engineering.locator('.tv-room')).toHaveText(reconnectedRoom)
     await expect(staff.locator('.staff-room')).toHaveText(reconnectedRoom)
     await snapshot(tv, 'tv-reconnected')
+
+    await mobileStaff.getByRole('button', { name: 'حضور نیافت' }).click()
+    await expect(staff.getByRole('button', { name: 'حضور نیافت' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(engineering).toHaveClass(/state-absent/)
+    await expect(engineering.locator('strong')).toHaveText('۲')
+    await snapshot(staff, 'staff-absent')
 
     // Let the real server commit, then drop the response before the browser sees it.
     await staff.route('**/api/staff/actions', async route => {
@@ -208,7 +219,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     await expect(engineering.locator('strong')).toHaveText('۳')
     await expect(staff.getByText('تغییر ثبت شد')).toBeVisible()
     await expect(mobileStaff.locator('.counter strong')).toHaveText('۳')
-    await staff.getByRole('button', { name: 'بازگردانی آخرین تغییر' }).click()
+    await staff.getByRole('button', { name: 'بازگشت به عقب' }).click()
     await expect(engineering.locator('strong')).toHaveText('۲')
 
     await staffRow.getByRole('button', { name: 'ویرایش' }).click()
@@ -260,7 +271,7 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
     const publicResponse = await tvContext.request.get('api/public/state')
     const publicRows = await publicResponse.json()
     expect(publicRows).toHaveLength(5)
-    expect(Object.keys(publicRows[0]).sort()).toEqual(['faculty_id', 'name', 'number', 'position', 'presentation_room', 'revision', 'status'])
+    expect(Object.keys(publicRows[0]).sort()).toEqual(['call_revision', 'faculty_id', 'name', 'number', 'position', 'presentation_room', 'revision', 'status'])
     expect(errors).toEqual([])
   } finally {
     await Promise.all([desktop.close(), staffContext.close(), tvContext.close(), mobile.close()])

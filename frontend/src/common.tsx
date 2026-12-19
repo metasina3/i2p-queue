@@ -1,7 +1,8 @@
-import { ArrowLeft, ArrowUpRight, LogOut, Radio, RadioTower } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
-import { actionLabel, numberText, statusLabel, url, type Action, type Faculty, type PublicFaculty, type Role } from './api'
+import { ArrowLeft, ArrowUpRight, Check, LogOut, Radio, RadioTower, X } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { actionLabel, attendanceRequired, numberText, roomText, statusLabel, url, type Action, type Faculty, type PublicFaculty, type Role } from './api'
 import type { Commands, Live } from './live'
+import { numberStyle, type StateColors } from './palette'
 
 export function Brand() {
   return <div className="brand">
@@ -26,10 +27,24 @@ export function Connection({ link }: { link: Live<Faculty>['link'] }) {
   </span>
 }
 
-export function Counter({ faculty }: { faculty: PublicFaculty }) {
+export function NumberField({ faculty, colors, pulse }: { faculty: PublicFaculty, colors: StateColors, pulse?: number }) {
+  const value = numberText(faculty)
+  return <div className="number-field" style={{ ...numberStyle(colors[faculty.status]), '--number-figures': value.length } as CSSProperties}>
+    {pulse && <span className="queue-heartbeat" key={pulse} aria-hidden="true" />}
+    <strong aria-label={statusLabel[faculty.status] + (faculty.number ? '، نوبت ' + value : '')}>{value}</strong>
+  </div>
+}
+
+export function Counter({ faculty, colors, pulse, staff = false }: {
+  faculty: PublicFaculty, colors: StateColors, pulse?: number, staff?: boolean
+}) {
   return <div className={`counter state-${faculty.status}`}>
-    <span>شماره جاری</span>
-    <strong>{numberText(faculty)}</strong>
+    <div className="counter-heading">
+      {staff && <h1><bdi>{faculty.name}</bdi></h1>}
+      {staff && faculty.presentation_room && <p className="staff-room room-line"><bdi>{roomText(faculty.presentation_room)}</bdi></p>}
+      <span className="counter-label">نوبت فعلی</span>
+    </div>
+    <NumberField faculty={faculty} colors={colors} pulse={pulse} />
     <span className="state-label"><i aria-hidden="true" />{statusLabel[faculty.status]}</span>
   </div>
 }
@@ -58,11 +73,29 @@ export function Feedback({ command, online }: { command: Commands, online: boole
 export function QueueControls({ faculty, disabled, role, act }: {
   faculty: Faculty, disabled: boolean, role: Role, act: (action: Action) => void
 }) {
+  const [blockedAt, setBlockedAt] = useState<number>()
+  const awaiting = faculty.status === 'called'
   return <div className="queue-controls">
-    <button className="primary" disabled={disabled || faculty.number === 999999999} onClick={() => act('next')}>
+    <fieldset className="attendance">
+      <legend>وضعیت حضور</legend>
+      <div className="attendance-options">
+        <button type="button" className="attendance-option arrived" aria-pressed={faculty.status === 'presenting'}
+          disabled={disabled || !awaiting} onClick={() => act('present')}>
+          <span className="attendance-icon"><Check aria-hidden="true" /></span>{actionLabel.present}
+        </button>
+        <button type="button" className="attendance-option missed" aria-pressed={faculty.status === 'absent'}
+          disabled={disabled || !awaiting} onClick={() => act('absent')}>
+          <span className="attendance-icon"><X aria-hidden="true" /></span>{actionLabel.absent}
+        </button>
+      </div>
+    </fieldset>
+    <button className="primary" disabled={disabled || faculty.number === 999999999} onClick={() => {
+      if (awaiting) setBlockedAt(faculty.revision)
+      else act('next')
+    }}>
       {actionLabel.next} <ArrowLeft aria-hidden="true" />
     </button>
-    <button disabled={disabled || faculty.status !== 'called'} onClick={() => act('present')}>{actionLabel.present}</button>
+    {awaiting && blockedAt === faculty.revision && <p className="feedback failure" role="status">{attendanceRequired}</p>}
     <button className="quiet" disabled={disabled || !faculty.can_undo} onClick={() => act('undo')}>{actionLabel.undo}</button>
     {role === 'admin' && <button className="danger" disabled={disabled || faculty.status === 'idle'} onClick={() => act('reset')}>{actionLabel.reset}</button>}
   </div>
@@ -73,7 +106,7 @@ export function ConfirmQueue({ faculty, action, confirm, close }: {
 }) {
   return <Dialog title={action === 'reset' ? 'شمارنده بازنشانی شود؟' : 'نوبت فعلی جایگزین شود؟'} close={close}>
     <p>{action === 'reset'
-      ? <>شماره جاری <bdi>{faculty.name}</bdi> پاک می‌شود و فراخوان بعدی از ۱ آغاز خواهد شد.</>
+      ? <>نوبت فعلی <bdi>{faculty.name}</bdi> پاک می‌شود و فراخوان بعدی از ۱ آغاز خواهد شد.</>
       : <>نوبت {numberText(faculty)} با نوبت جدید جایگزین می‌شود.</>}</p>
     <div className="buttons"><button className={action === 'reset' ? 'danger solid' : 'primary'} onClick={confirm}>{actionLabel[action]}</button>
       <button onClick={close} autoFocus>انصراف</button></div>

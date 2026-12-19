@@ -1,6 +1,6 @@
 export type Role = 'staff' | 'admin'
-export type Status = 'idle' | 'called' | 'presenting'
-export type Action = 'next' | 'present' | 'undo' | 'reset'
+export type Status = 'idle' | 'called' | 'presenting' | 'absent'
+export type Action = 'next' | 'present' | 'absent' | 'undo' | 'reset'
 
 export interface PublicFaculty {
   faculty_id: number
@@ -10,6 +10,7 @@ export interface PublicFaculty {
   number: number
   status: Status
   revision: number
+  call_revision?: number
 }
 
 export interface Faculty extends PublicFaculty {
@@ -37,12 +38,15 @@ export const fa = (value: number) => numberFormat.format(value)
 // Convert individual digits so a room identifier such as 007 keeps its zeros.
 export const roomText = (room: string) => room.replace(/[0-9٠-٩]/g, digit => fa(digit.charCodeAt(0) & 15))
 export const numberText = (f: PublicFaculty) => f.status === 'idle' ? '—' : fa(f.number)
-export const statusLabel: Record<Status, string> = { idle: 'آماده', called: 'فراخوانده‌شده', presenting: 'در جلسه' }
-export const actionLabel: Record<Action, string> = { next: 'نوبت بعدی', present: 'ورود به جلسه', undo: 'بازگردانی آخرین تغییر', reset: 'بازنشانی شمارنده' }
+export const statusLabel: Record<Status, string> = { idle: 'آماده', called: 'فراخوانده‌شده', presenting: 'در جلسه', absent: 'غایب' }
+export const actionLabel: Record<Action, string> = { next: 'نوبت بعدی', present: 'وارد شد', absent: 'حضور نیافت', undo: 'بازگشت به عقب', reset: 'بازنشانی شمارنده' }
 
 export const url = (relative = '') => new URL(relative, document.baseURI).pathname
 
+export const attendanceRequired = 'ابتدا وضعیت حضور تیم فعلی را مشخص کنید.'
+
 const errorText: Record<string, string> = {
+  attendance_required: attendanceRequired,
   unauthorized: 'اطلاعات ورود درست نیست یا نشست پایان یافته است',
   forbidden: 'دسترسی به این بخش مجاز نیست',
   stale_revision: 'وضعیت تغییر کرده است. اطلاعات تازه را بررسی کنید',
