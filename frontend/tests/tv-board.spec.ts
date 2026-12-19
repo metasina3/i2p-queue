@@ -217,7 +217,7 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
       await page.evaluate(() => document.fonts.ready)
       await expect(page.getByRole('status')).toHaveClass('tv-status live')
       expect(await page.evaluate(() => document.fonts.check('16px "Vazirmatn Variable"', 'دانشکده'))).toBe(true)
-      await expect(page.getByRole('heading', { name: 'ایده تا محصول', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'ایده تا محصول دانشگاه ارومیه', exact: true })).toBeVisible()
       const logos = page.locator('.tv-header img')
       await expect(logos).toHaveCount(3)
       await expect.poll(() => logos.evaluateAll(images => images.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([1088, 232, 350])
@@ -249,7 +249,7 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         await expect(fullHD.locator('.tv-room').nth(1)).toHaveText('اتاق ۱۰۲')
         expect((await readBoard(fullHD)).cards[0].room!.fontSize).toBeGreaterThanOrEqual(26)
         for (const page of displays) {
-          const border = await page.locator('.ticket').first().evaluate(element => {
+          const border = await page.locator('.ticket .queue-card').first().evaluate(element => {
             const css = getComputedStyle(element)
             return { width: Number.parseFloat(css.borderTopWidth), color: css.borderTopColor, surface: css.backgroundColor }
           })
@@ -257,7 +257,7 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
           expect(border.width).toBeLessThanOrEqual(2)
           expect(border.color).toBe('rgb(221, 118, 47)')
           expect(border.surface).toBe('rgb(255, 255, 255)')
-          for (const [status, color] of [['called', 'rgb(179, 65, 55)'], ['presenting', 'rgb(42, 112, 78)'], ['idle', 'rgb(227, 232, 229)'], ['absent', 'rgb(116, 59, 82)']]) {
+          for (const [status, color] of [['called', 'rgb(185, 91, 17)'], ['presenting', 'rgb(45, 103, 156)'], ['idle', 'rgb(227, 232, 229)'], ['absent', 'rgb(116, 59, 82)']]) {
             const section = page.locator(`.ticket.state-${status} .number-field`).first()
             await expect(section).toHaveCSS('background-color', color)
             if (status !== 'idle') await expect(section.locator('strong')).toHaveCSS('color', 'rgb(255, 255, 255)')
@@ -296,14 +296,42 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     expect(await assertBoard(ultraHD, 11)).toEqual([4, 4, 3])
 
     await fullHD.emulateMedia({ reducedMotion: 'no-preference' })
-    await ultraHD.emulateMedia({ reducedMotion: 'reduce' })
+    await ultraHD.emulateMedia({ reducedMotion: 'no-preference' })
     const resolved = await act(fixtures.get(1)!, 'absent')
-    const changed = await act(resolved, 'next')
+    const [changed] = await Promise.all([act(resolved, 'next'), act(fixtures.get(2)!, 'next')])
     const animated = fullHD.locator('.ticket').first().locator('.queue-heartbeat')
     const reduced = ultraHD.locator('.ticket').first().locator('.queue-heartbeat')
-    await expect(animated).toHaveCSS('animation-duration', '1.6s')
+    await expect(animated).toHaveCSS('animation-duration', '3.6s')
     await expect(animated).toHaveCSS('animation-iteration-count', '1')
+    for (const page of displays) {
+      await expect(page.locator('.queue-heartbeat')).toHaveCount(2)
+      const peak = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll<HTMLElement>('.queue-heartbeat')]
+        const [right, left] = cards.map(card => {
+          const motion = card.getAnimations()[0]
+          motion.pause()
+          motion.currentTime = 324
+          return card.getBoundingClientRect()
+        })
+        const field = cards[0].querySelector('.number-field')!
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.fillStyle = getComputedStyle(field).backgroundColor
+        ctx.fillRect(0, 0, 1, 1)
+        const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        return {
+          scale: right.width / cards[0].parentElement!.getBoundingClientRect().width,
+          gap: right.left - left.right, rgb,
+          viewportFits: document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight,
+        }
+      })
+      expect(peak.scale).toBeCloseTo(1.05, 2)
+      expect(peak.gap).toBeGreaterThanOrEqual(-0.2)
+      expect(peak.viewportFits).toBe(true)
+      expect(peak.rgb).toEqual([184, 57, 49])
+    }
+    await ultraHD.emulateMedia({ reducedMotion: 'reduce' })
     await expect(reduced).toHaveCSS('animation-name', 'none')
+    await expect(reduced.locator('.number-field')).toHaveCSS('background-color', 'rgb(185, 91, 17)')
     const pulseNode = await animated.elementHandle()
     const digits = fullHD.locator('.ticket').first().locator('strong')
     await expect(digits).toHaveText(numbers.format(changed.number))

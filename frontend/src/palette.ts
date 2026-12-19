@@ -7,8 +7,8 @@ export type Palette = StateColors & { revision: number }
 
 export const defaultColors: StateColors = {
   idle: '#e3e8e5',
-  called: '#b34137',
-  presenting: '#2a704e',
+  called: '#b95b11',
+  presenting: '#2d679c',
   absent: '#743b52',
 }
 
@@ -33,6 +33,6 @@ export function numberStyle(color: string): CSSProperties {
   return {
     '--number-field': color,
     '--number-ink': color === defaultColors.idle ? '#52616a' : white ? '#fff' : '#000',
-    '--pulse-ink': white ? '#000' : '#fff',
+    '--heartbeat-peak': white ? '#b83931' : '#eb876a',
   } as CSSProperties
 }

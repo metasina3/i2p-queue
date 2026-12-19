@@ -110,7 +110,7 @@ img.brand-mark { border: 0; object-fit: contain; }
 .state-called { --tone: var(--called); }
 .state-presenting { --tone: var(--presenting); }
 .state-absent { --tone: #743b52; }
-.counter {
+.queue-card {
   display: grid; overflow: hidden;
   border: 1px solid var(--queue-border); border-radius: 16px;
   background: var(--surface); text-align: center;
@@ -127,17 +127,31 @@ img.brand-mark { border: 0; object-fit: contain; }
 .counter .number-field strong {
   font-size: min(5.5rem, calc(145cqi / var(--number-figures))); line-height: 1.15; font-weight: 600; white-space: nowrap;
 }
-.queue-heartbeat {
-  position: absolute; inset: 0; pointer-events: none;
-  background: var(--pulse-ink); opacity: 0;
-  animation: queue-heartbeat 1.6s ease-in-out 1;
+@property --heartbeat-red {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .queue-heartbeat {
+    position: relative; z-index: 1;
+    animation: queue-heartbeat 3.6s cubic-bezier(.33, 0, .24, 1) 1;
+  }
+  .queue-heartbeat .number-field {
+    --heartbeat-field: color-mix(in srgb-linear, var(--heartbeat-peak) var(--heartbeat-red), var(--number-field));
+    background-color: var(--heartbeat-field);
+  }
+  @supports (color: contrast-color(red)) {
+    .queue-heartbeat .number-field {
+      --heartbeat-field: color-mix(in srgb-linear, #b83931 var(--heartbeat-red), var(--number-field));
+    }
+    .queue-heartbeat .number-field strong { color: contrast-color(var(--heartbeat-field)); }
+  }
 }
 @keyframes queue-heartbeat {
-  0%, 100% { opacity: 0; }
-  16% { opacity: .20; }
-  36% { opacity: 0; }
-  52% { opacity: .15; }
-  75% { opacity: 0; }
+  0%, 19%, 35%, 56%, 75%, 91%, 100% { transform: scale(1); --heartbeat-red: 0%; }
+  9%, 65% { transform: scale(1.05); --heartbeat-red: 100%; }
+  25%, 81% { transform: scale(1.03); --heartbeat-red: 64%; }
 }
 .state-label { display: inline-flex; align-items: center; gap: 8px; color: var(--tone, var(--secondary)); }
 .state-label i { inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; flex: none; }

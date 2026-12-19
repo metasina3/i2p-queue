@@ -66,3 +66,33 @@ func TestDisplayPaletteAuthorizationValidationAndRestore(t *testing.T) {
 		t.Fatalf("foreign key enforcement disabled: %d %v", enabled, err)
 	}
 }
+
+func TestNewDisplayDefaultsPreserveSavedPalettes(t *testing.T) {
+	s, cfg, _ := setupStore(t)
+	ctx := t.Context()
+	p, err := readPalette(ctx, s.db)
+	if err != nil || p.Called != "#b95b11" || p.Presenting != "#2d679c" {
+		t.Fatalf("new defaults: %+v %v", p, err)
+	}
+
+	for _, revision := range []int{1, 2} {
+		if _, err := s.db.ExecContext(ctx, "UPDATE display_palette SET called='#b34137', presenting='#2a704e', revision=?; PRAGMA user_version=5", revision); err != nil {
+			t.Fatal(err)
+		}
+		upgraded, err := openStore(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		migrated, err := readPalette(ctx, upgraded.db)
+		upgraded.db.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if revision == 1 && migrated.stateColors != p.stateColors {
+			t.Fatalf("untouched palette did not adopt new defaults: %+v", migrated)
+		}
+		if revision == 2 && (migrated.Called != "#b34137" || migrated.Presenting != "#2a704e" || migrated.Revision != 2) {
+			t.Fatalf("migration changed saved palette: %+v", migrated)
+		}
+	}
+}

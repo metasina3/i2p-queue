@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { Radio, Signal } from 'lucide-react'
 import { roomText, statusLabel, url, type PublicFaculty } from './api'
 import { useLive } from './live'
-import { NumberField } from './common'
+import { NumberField, QueueCard } from './common'
 import { displayStates, numberStyle, type StateColors } from './palette'
 import './tv.css'
 
@@ -16,8 +16,9 @@ function fitGrid(count: number, { width, height, gap }: BoardSize) {
   let best = { columns: 1, width, height, score: -Infinity }
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns)
-    const cellWidth = (width - (columns - 1) * gap) / columns
-    const cellHeight = (height - (rows - 1) * gap) / rows
+    // Reserve room for two neighboring cards to pulse at the same time.
+    const cellWidth = Math.min((width - (columns - 1) * gap) / columns, width / (columns + (columns - 1) * 0.05))
+    const cellHeight = Math.min((height - (rows - 1) * gap) / rows, height / (rows + Math.max(1, rows - 1) * 0.05))
     if (cellWidth <= 0 || cellHeight <= 0) continue
 
     // The width accommodates faculty names while the height accommodates the number
@@ -31,10 +32,14 @@ function fitGrid(count: number, { width, height, gap }: BoardSize) {
   // a complete row can never wrap because of subpixel rounding.
   const tileWidth = Math.floor(Math.min(best.width, best.height * 2.4) * 64) / 64
   const tileHeight = Math.floor(Math.min(best.height, best.width * 0.92) * 64) / 64
+  const columnGap = Math.max(gap, tileWidth * 0.05)
+  const rowGap = Math.max(gap, tileHeight * 0.05)
   return {
+    '--tv-column-gap': `${columnGap}px`,
+    '--tv-row-gap': `${rowGap}px`,
     '--tv-tile-width': `${tileWidth}px`,
     '--tv-tile-height': `${tileHeight}px`,
-    '--tv-grid-width': `${tileWidth * best.columns + gap * (best.columns - 1)}px`,
+    '--tv-grid-width': `${Math.ceil(tileWidth * best.columns + columnGap * (best.columns - 1))}px`,
   } as CSSProperties
 }
 
@@ -74,14 +79,16 @@ function Ticket({ faculty, colors, pulse, size, count, fontsReady }: {
   useLayoutEffect(() => {
     fitLabel(title.current)
     fitLabel(room.current)
-  }, [faculty.name, place, size, count, fontsReady])
+  }, [faculty.name, place, pulse, size, count, fontsReady])
 
   return <li className={`ticket state-${faculty.status}`}>
-    <div className={`tv-info${place ? ' has-room' : ''}`}>
-      <div className="tv-label"><h2 ref={title}><bdi>{faculty.name}</bdi></h2></div>
-      {place && <div className="tv-label room-line"><p className="tv-room" ref={room}><bdi>{place}</bdi></p></div>}
-    </div>
-    <NumberField faculty={faculty} colors={colors} pulse={pulse} />
+    <QueueCard key={pulse} pulse={pulse}>
+      <div className={`tv-info${place ? ' has-room' : ''}`}>
+        <div className="tv-label"><h2 ref={title}><bdi>{faculty.name}</bdi></h2></div>
+        {place && <div className="tv-label room-line"><p className="tv-room" ref={room}><bdi>{place}</bdi></p></div>}
+      </div>
+      <NumberField faculty={faculty} colors={colors} />
+    </QueueCard>
   </li>
 }
 
@@ -115,7 +122,7 @@ export function TV() {
   return <main className="tv">
     <header className="tv-header">
       <img className="tv-event-mark" alt="نشان جشنواره ایده تا محصول" src={url('branding/i2p.webp')} />
-      <h1>ایده تا محصول</h1>
+      <h1>ایده تا محصول دانشگاه ارومیه</h1>
       <div className="tv-partner-marks">
         <img alt="نشان دانشگاه ارومیه" src={url('branding/university.webp')} />
         <img alt="نشان پردیس علم و فناوری" src={url('branding/campus.webp')} />

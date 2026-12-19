@@ -1,6 +1,6 @@
 # I2P Queue project rules
 
-Read README.md and docs/ROADMAP.md, docs/ARCHITECTURE.md and docs/DESIGN-DEPLOYMENT.md before implementation. Read docs/NEXT-REVISION.md for the previous approved changes and docs/TV-B-ROOMS.md for the newest owner-approved TV design and room field. The latter overrides older card design/contents instructions.
+Read README.md and docs/ROADMAP.md, docs/ARCHITECTURE.md and docs/DESIGN-DEPLOYMENT.md before implementation. Read docs/NEXT-REVISION.md for the previous approved changes and docs/TV-B-ROOMS.md for the newest owner-approved TV design and room field. The latter overrides older card design/contents instructions. Read docs/ATTENDANCE-DISPLAY.md for the latest attendance, palette and motion behavior.
 
 - Preserve the approved narrow scope: a counter and a single current state per faculty. No team registration, personal names, digital waiting list, sound alerts, or additional services unless approved.
 - React + TypeScript frontend, Go backend, SQLite, WebSocket. Use runtime PUBLIC_ORIGIN, BASE_PATH (default /queue; allow / and validated custom prefixes), APP_PORT, HOST_PORT, HOST_BIND_ADDRESS via .env and Compose. No hard-coded /queue, origin or port in app routing, assets, API, WebSocket, redirects, cookies or healthcheck; the same image must work without rebuild across the approved paths and ports. Test root and non-root configs and align reverse proxy examples. Avoid external runtime dependencies on remote fonts or logos.

@@ -1,5 +1,7 @@
 # Final TV design B and configurable presentation rooms
 
+See [attendance and display settings](ATTENDANCE-DISPLAY.md) for the owner’s subsequent approval of an absent state, configurable display colors and a two-beat pulse.
+
 Status: implemented on PR #1. The browser evidence and verification are in [QA](QA.md#design-b-with-presentation-rooms). Owner acceptance is pending.
 
 Authoritative reference: [TV B with rooms — synthetic 1080p design mockup](design/tv-b-with-rooms.webp). This is a proposed design reference, not a browser capture or a confirmed room assignment. It supersedes the white-only card styling and the two-field-only card rule in [NEXT-REVISION.md](NEXT-REVISION.md). All other approved functionality and deployment/security requirements remain unchanged.

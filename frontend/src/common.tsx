@@ -27,25 +27,34 @@ export function Connection({ link }: { link: Live<Faculty>['link'] }) {
   </span>
 }
 
-export function NumberField({ faculty, colors, pulse }: { faculty: PublicFaculty, colors: StateColors, pulse?: number }) {
+export function NumberField({ faculty, colors }: { faculty: PublicFaculty, colors: StateColors }) {
   const value = numberText(faculty)
   return <div className="number-field" style={{ ...numberStyle(colors[faculty.status]), '--number-figures': value.length } as CSSProperties}>
-    {pulse && <span className="queue-heartbeat" key={pulse} aria-hidden="true" />}
     <strong aria-label={statusLabel[faculty.status] + (faculty.number ? '، نوبت ' + value : '')}>{value}</strong>
   </div>
+}
+
+export function QueueCard({ pulse, children }: { pulse?: number, children: ReactNode }) {
+  const [finished, setFinished] = useState(false)
+  const animate = pulse !== undefined && !finished
+  return <div className={animate ? 'queue-card queue-heartbeat' : 'queue-card'} onAnimationEnd={event => {
+    if (event.target === event.currentTarget && event.animationName === 'queue-heartbeat') setFinished(true)
+  }}>{children}</div>
 }
 
 export function Counter({ faculty, colors, pulse, staff = false }: {
   faculty: PublicFaculty, colors: StateColors, pulse?: number, staff?: boolean
 }) {
   return <div className={`counter state-${faculty.status}`}>
-    <div className="counter-heading">
-      {staff && <h1><bdi>{faculty.name}</bdi></h1>}
-      {staff && faculty.presentation_room && <p className="staff-room room-line"><bdi>{roomText(faculty.presentation_room)}</bdi></p>}
-      <span className="counter-label">نوبت فعلی</span>
-    </div>
-    <NumberField faculty={faculty} colors={colors} pulse={pulse} />
-    <span className="state-label"><i aria-hidden="true" />{statusLabel[faculty.status]}</span>
+    <QueueCard key={pulse} pulse={pulse}>
+      <div className="counter-heading">
+        {staff && <h1><bdi>{faculty.name}</bdi></h1>}
+        {staff && faculty.presentation_room && <p className="staff-room room-line"><bdi>{roomText(faculty.presentation_room)}</bdi></p>}
+        <span className="counter-label">نوبت فعلی</span>
+      </div>
+      <NumberField faculty={faculty} colors={colors} />
+      <span className="state-label"><i aria-hidden="true" />{statusLabel[faculty.status]}</span>
+    </QueueCard>
   </div>
 }
 

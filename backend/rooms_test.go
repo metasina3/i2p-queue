@@ -155,7 +155,7 @@ func TestRoomMigrationAndConcurrentQueueWrite(t *testing.T) {
 	}
 	defer s.db.Close()
 	var version int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
 		t.Fatal("schema migration missing", version, err)
 	}
 	migrated, err := readFaculty(s.db.QueryRow("SELECT "+facultyFields+" FROM faculties WHERE id=?", f.ID))
