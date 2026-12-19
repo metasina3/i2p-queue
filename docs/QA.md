@@ -2,6 +2,11 @@
 
 Playwright drove Chromium against the running Go application and a fresh SQLite database. The test creates synthetic faculty records and verifies browser traffic, layout and visible state. Captures contain neither submitted passwords nor session data. The screenshots are lossless WebP at their captured device sizes.
 
+## Public display and absence audit
+
+- TV keeps a no-show in the called color with the same number and completes any heartbeat already running. Staff sees the committed absence, including after reconnect. The public HTTP response and WebSocket snapshot both project it as called.
+- The browser regression checks a live no-show, the legend, the active heartbeat, reconnect and undo. The Go and SQLite tests cover the audit row, access boundaries, faculty rename, undo, idempotent retry, migration and restoration. The screenshots in the following revision show the earlier public palette. [Current 1080p board](screenshots/private-attendance/tv-board-11-1080.webp) · [Current 4K board](screenshots/private-attendance/tv-board-11-4k.webp)
+
 ## Attendance and display settings
 
 Chromium rendered the final Design B with synthetic room assignments and all four queue states. The full-screen board showed 11 faculties in rows of 4–4–3 with «ایده تا محصول دانشگاه ارومیه» centered between the three original marks. The recordings and captures are from the live app.

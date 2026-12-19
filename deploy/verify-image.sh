@@ -53,6 +53,12 @@ with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     assert db.execute("SELECT COUNT(*) FROM faculties").fetchone() == (6,)
     assert db.execute("SELECT COUNT(*) FROM queue_events").fetchone() == (8,)
+    absence = db.execute("""
+        SELECT before_number, before_status, after_number, after_status, faculty_name, actor_session
+        FROM queue_events WHERE action='absent'
+    """).fetchall()
+    assert len(absence) == 1 and absence[0][:4] == (2, "called", 2, "absent")
+    assert absence[0][4] and absence[0][5]
     assert db.execute("SELECT presentation_room FROM faculties WHERE position=12").fetchone() == ("سالن جلسات 03",)
 PY
     compose stop queue

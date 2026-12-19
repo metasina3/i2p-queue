@@ -9,11 +9,11 @@ The final owner revision builds on [Design B and presentation rooms](TV-B-ROOMS.
 3. Choose «نوبت بعدی» and confirm when ready to call the next number. If the current call is still waiting for a decision, the panel displays «ابتدا وضعیت حضور تیم فعلی را مشخص کنید.»
 4. Use «بازگشت به عقب» to undo the last eligible action. Undoing attendance restores the same number to the called state.
 
-The administrator can also record attendance from the faculty queue dialog. The server validates each action against the latest faculty revision inside its transaction. The queue advances only on a deliberate next action.
+The administrator can also record attendance from the faculty queue dialog. After a no-show, TV keeps the same number in the called color and completes any heartbeat already running. A new heartbeat starts only on a new call. Only staff and administrators see the absence, and undo is recorded as a separate event. The server validates each action against the latest faculty revision inside its transaction. The queue advances only on a deliberate next action.
 
 ## Display settings
 
-Open «تنظیمات نمایش» in the manager panel (`/queue/admin/display` with the default base path). Each of the four states has a color picker and a preview. The app selects a legible foreground automatically. The reset button loads the original colors into the preview. Select «ذخیرهٔ رنگ‌ها» to apply the preview to TV and staff. If someone saves a newer palette first, load the current colors before editing again.
+Open «تنظیمات نمایش» in the manager panel (`/queue/admin/display` with the default base path). Each of the four states has a color picker and a preview. The absent color applies to the staff and manager panels. The app selects a legible foreground automatically. The reset button loads the original colors into the preview. Select «ذخیرهٔ رنگ‌ها» to apply the preview to TV and staff. If someone saves a newer palette first, load the current colors before editing again.
 
 | State | Default |
 | --- | --- |

@@ -44,6 +44,9 @@ var schemaV5 string
 //go:embed schema-v6.sql
 var schemaV6 string
 
+//go:embed schema-v7.sql
+var schemaV7 string
+
 const (
 	sessionTTL = 12 * time.Hour
 	maxNumber  = 999999999
@@ -133,7 +136,7 @@ func (s *store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
 			return err
 		}
-	case 1, 2, 3, 4, 5, 6:
+	case 1, 2, 3, 4, 5, 6, 7:
 		var old []byte
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
 			return err
@@ -177,6 +180,11 @@ func (s *store) initialize(ctx context.Context) error {
 	}
 	if version < 6 {
 		if _, err := tx.ExecContext(ctx, schemaV6); err != nil {
+			return err
+		}
+	}
+	if version < 7 {
+		if _, err := tx.ExecContext(ctx, schemaV7); err != nil {
 			return err
 		}
 	}
@@ -549,7 +557,7 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 			}
 		}
 	case "action":
-		err = applyQueueAction(ctx, tx, f, actor, role, m, now)
+		err = applyQueueAction(ctx, tx, f, actor, p, m, now)
 	default:
 		return f, false, errInvalid
 	}
@@ -590,7 +598,7 @@ func (s *store) setStaffCredential(ctx context.Context, tx *sql.Tx, id int64, pa
 	return invalidateFacultyAccess(ctx, tx, id)
 }
 
-func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor, role string, m mutation, now int64) error {
+func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor string, p principal, m mutation, now int64) error {
 	number, status, canUndo := f.Number, f.Status, true
 	callRevision := f.CallRevision
 	switch m.Action {
@@ -622,7 +630,7 @@ func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor, role st
 		}
 		canUndo = false
 	case "reset":
-		if role != "admin" {
+		if p.Role != "admin" {
 			return errForbidden
 		}
 		if !m.Confirm || status == "idle" {
@@ -635,7 +643,7 @@ func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor, role st
 	if _, err := tx.ExecContext(ctx, "UPDATE faculties SET number=?,status=?,can_undo=?,revision=revision+1,call_revision=?,updated_at=? WHERE id=?", number, status, canUndo, callRevision, now, f.ID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO queue_events(faculty_id,actor,operation_id,action,before_number,before_status,after_number,after_status,revision,created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?)`, f.ID, actor, m.OperationID, m.Action, f.Number, f.Status, number, status, f.Revision+1, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO queue_events(faculty_id,faculty_name,actor,actor_session,operation_id,action,before_number,before_status,after_number,after_status,revision,created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, f.ID, f.Name, actor, p.SessionID, m.OperationID, m.Action, f.Number, f.Status, number, status, f.Revision+1, now)
 	return err
 }

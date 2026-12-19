@@ -257,7 +257,11 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
           expect(border.width).toBeLessThanOrEqual(2)
           expect(border.color).toBe('rgb(221, 118, 47)')
           expect(border.surface).toBe('rgb(255, 255, 255)')
-          for (const [status, color] of [['called', 'rgb(185, 91, 17)'], ['presenting', 'rgb(45, 103, 156)'], ['idle', 'rgb(227, 232, 229)'], ['absent', 'rgb(116, 59, 82)']]) {
+          await expect(page.locator('.ticket.state-absent')).toHaveCount(0)
+          await expect(page.getByText('غایب', { exact: true })).toHaveCount(0)
+          await expect(page.locator('.ticket').filter({ has: page.getByRole('heading', { name: names[2], exact: true }) }))
+            .toHaveClass(/state-called/)
+          for (const [status, color] of [['called', 'rgb(185, 91, 17)'], ['presenting', 'rgb(45, 103, 156)'], ['idle', 'rgb(227, 232, 229)']]) {
             const section = page.locator(`.ticket.state-${status} .number-field`).first()
             await expect(section).toHaveCSS('background-color', color)
             if (status !== 'idle') await expect(section.locator('strong')).toHaveCSS('color', 'rgb(255, 255, 255)')

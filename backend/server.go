@@ -312,7 +312,11 @@ func (a *server) state(ctx context.Context, tx *sql.Tx, token, role string) (any
 		rows, err := faculties(ctx, tx, "WHERE active=1")
 		pub := make([]publicFaculty, 0, len(rows))
 		for _, row := range rows {
-			pub = append(pub, row.publicFaculty)
+			view := row.publicFaculty
+			if view.Status == "absent" {
+				view.Status = "called"
+			}
+			pub = append(pub, view)
 		}
 		return pub, err
 	}
@@ -413,12 +417,19 @@ func (a *server) operation(role string) http.HandlerFunc {
 }
 
 type event struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Action    string `json:"action"`
-	Number    int    `json:"number"`
-	Status    string `json:"status"`
-	Timestamp int64  `json:"created_at"`
+	ID           int64  `json:"id"`
+	FacultyID    int64  `json:"faculty_id"`
+	Name         string `json:"name"`
+	Actor        string `json:"actor"`
+	ActorSession string `json:"actor_session,omitempty"`
+	OperationID  string `json:"operation_id"`
+	Action       string `json:"action"`
+	BeforeNumber int    `json:"before_number"`
+	BeforeStatus string `json:"before_status"`
+	Number       int    `json:"number"`
+	Status       string `json:"status"`
+	Revision     int64  `json:"revision"`
+	Timestamp    int64  `json:"created_at"`
 }
 
 func (a *server) events(w http.ResponseWriter, r *http.Request) {
@@ -427,7 +438,8 @@ func (a *server) events(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	rows, err := a.store.db.QueryContext(ctx, `SELECT e.id,f.name,e.action,e.after_number,e.after_status,e.created_at FROM queue_events e
+	rows, err := a.store.db.QueryContext(ctx, `SELECT e.id,e.faculty_id,COALESCE(e.faculty_name,f.name),e.actor,COALESCE(e.actor_session,''),e.operation_id,e.action,
+		e.before_number,e.before_status,e.after_number,e.after_status,e.revision,e.created_at FROM queue_events e
 		JOIN faculties f ON e.faculty_id=f.id ORDER BY e.id DESC LIMIT 100`)
 	if err != nil {
 		writeError(w, err)
@@ -437,7 +449,8 @@ func (a *server) events(w http.ResponseWriter, r *http.Request) {
 	result := make([]event, 0)
 	for rows.Next() {
 		var e event
-		if err := rows.Scan(&e.ID, &e.Name, &e.Action, &e.Number, &e.Status, &e.Timestamp); err != nil {
+		if err := rows.Scan(&e.ID, &e.FacultyID, &e.Name, &e.Actor, &e.ActorSession, &e.OperationID, &e.Action,
+			&e.BeforeNumber, &e.BeforeStatus, &e.Number, &e.Status, &e.Revision, &e.Timestamp); err != nil {
 			writeError(w, err)
 			return
 		}

@@ -204,7 +204,9 @@ test('Persian queue lifecycle, real-time recovery and all three interfaces', asy
 
     await mobileStaff.getByRole('button', { name: 'حضور نیافت' }).click()
     await expect(staff.getByRole('button', { name: 'حضور نیافت' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(engineering).toHaveClass(/state-absent/)
+    await expect(engineering).toHaveClass(/state-called/)
+    await expect(engineering.locator('.queue-heartbeat')).toHaveCount(0)
+    await expect(tv.getByText('غایب', { exact: true })).toHaveCount(0)
     await expect(engineering.locator('strong')).toHaveText('۲')
     await snapshot(staff, 'staff-absent')
 

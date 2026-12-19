@@ -5,13 +5,17 @@ import { defaultColors, validPalette, type Palette } from './palette'
 type Link = 'connecting' | 'live' | 'offline'
 type Pulse = Record<number, number>
 
+function forPublicDisplay<T extends PublicFaculty>(faculties: T[]): T[] {
+  return faculties.map(faculty => faculty.status === 'absent' ? { ...faculty, status: 'called' } : faculty)
+}
+
 function readCache(key: string) {
   try {
     const raw = localStorage.getItem(key)
     if (!raw || raw.length > 48_000) return
     const { saved, faculties, palette } = JSON.parse(raw)
     if (Date.now() - saved < 24 * 60 * 60_000 && Array.isArray(faculties)) {
-      return { faculties, palette: validPalette(palette) ? palette : undefined }
+      return { faculties: forPublicDisplay(faculties), palette: validPalette(palette) ? palette : undefined }
     }
   } catch { /* The display works with storage disabled. */ }
 }
@@ -56,13 +60,14 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
         if (disposed || socket !== active) return
         const packet = JSON.parse(event.data) as { type: string, faculties: T[], palette?: unknown }
         if (packet.type !== 'snapshot' || !Array.isArray(packet.faculties)) return
+        const faculties = scope ? packet.faculties : forPublicDisplay(packet.faculties)
         clearTimeout(watchdog)
         watchdog = setTimeout(() => active.close(), 24_000)
         if (scope !== 'admin' && previous) {
           const past = new Map(previous.map(f => [f.faculty_id, f]))
           setPulse(value => {
             const next: Pulse = {}
-            for (const f of packet.faculties) {
+            for (const f of faculties) {
               if (f.status !== 'called' || !f.call_revision) continue
               const old = past.get(f.faculty_id)
               if ((old && f.call_revision > (old.call_revision ?? 0)) || value[f.faculty_id] === f.call_revision) {
@@ -76,15 +81,15 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
         if (updatedPalette) setPalette(updatedPalette)
         if (!scope) {
           try {
-            const raw = JSON.stringify({ saved: Date.now(), faculties: packet.faculties, palette: updatedPalette })
+            const raw = JSON.stringify({ saved: Date.now(), faculties, palette: updatedPalette })
             if (raw.length <= 48_000) localStorage.setItem(cacheKey, raw)
             else localStorage.removeItem(cacheKey)
           } catch { /* A live snapshot is independent of the cache. */ }
         }
-        previous = packet.faculties
+        previous = faculties
         hasSnapshot = true
         tries = 0
-        setFaculties(packet.faculties)
+        setFaculties(faculties)
         setReceived(true)
         setLink('live')
       }

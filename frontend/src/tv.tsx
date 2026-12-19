@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Radio, Signal } from 'lucide-react'
-import { roomText, statusLabel, url, type PublicFaculty } from './api'
+import { roomText, url, type PublicFaculty } from './api'
 import { useLive } from './live'
 import { NumberField, QueueCard } from './common'
-import { displayStates, numberStyle, type StateColors } from './palette'
+import { numberStyle, type StateColors } from './palette'
 import './tv.css'
 
 interface BoardSize {
@@ -137,9 +137,9 @@ export function TV() {
         : <p className="tv-empty">{received ? 'دانشکده فعالی برای نمایش وجود ندارد' : link === 'offline' ? 'وضعیت نوبت‌ها در دسترس نیست' : 'در حال دریافت وضعیت نوبت‌ها'}</p>}
     </div>
     <div className="tv-legend" aria-label="راهنمای وضعیت نوبت">
-      {displayStates.filter(state => state !== 'idle').map(state =>
+      {(['called', 'presenting'] as const).map(state =>
         <span key={state} style={numberStyle(palette[state])} dir="rtl">
-          {state === 'presenting' ? 'در حال ارائه' : state === 'called' ? 'فراخوان‌شده' : statusLabel[state]}
+          {state === 'presenting' ? 'در حال ارائه' : 'فراخوان‌شده'}
         </span>)}
     </div>
     <div className={`tv-status ${link}`} role="status">

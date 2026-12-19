@@ -145,3 +145,10 @@
 - Go vet and fresh race tests passed for the final refinements. Chromium verified all roster sizes from 1 to 16, exact title and logo placement, room-label fit, red peak color and 5% expansion without neighboring overlap at 1080p and 4K. The native browser also passed attendance, reconnect, palette save/reset and the final heartbeat recording flow. Same-volume schema 3 to 6 migration, restart and backup passed.
 - Final production-image checks passed at the default, nested and root paths, including container restart and volume restore. Caddy and Nginx passed HTTPS/WSS with attendance and palette coverage. The legacy QR/session/reveal/export and installation workflows passed again.
 - Verified and committed the 1080p and 4K boards, staff and administrator screens, safe access captures, and the 11-faculty public-board recording. PR #1 awaits owner acceptance on the event hardware.
+
+## 18. Public TV and absence audit
+
+- TV and its public snapshot keep an absent number in the called state. Staff and manager snapshots retain the actual absence. The original heartbeat runs its course, and only the next call starts a new one.
+- Schema 7 extends the append-only queue history with the acting session reference and the faculty name at the time of each action. Prior history remains available, and the operations guide includes a query for all recorded absences.
+- The local deployment image built successfully. The branch CI run packages its tested Linux amd64 image and Compose configuration as a downloadable artifact.
+- Go vet and race tests passed. Chromium verified the public board at 1080p and 4K and the staff attendance flow over Caddy and Nginx. A same-volume schema 6 upgrade to schema 7 and SQLite backup verified existing history and the new absence audit.
