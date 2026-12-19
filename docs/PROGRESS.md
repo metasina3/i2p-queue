@@ -130,3 +130,10 @@
 - Built and tested the non-root Linux amd64 image from `2f61c30` (local image ID `sha256:405e6c45425f7c8b14a0301d5e4b436465af18845c78dafd3f3673dbf35a3ecd`). Compose passed the lifecycle, access and restart suites at `/queue`, `/festival/rooms` and `/`. The default-path backup and restore preserved the edited room and the queue snapshot. Both Caddy and Nginx passed HTTPS/WSS and access regressions.
 - Upgraded the actual previous schema 2 review image on the same disposable Docker volume. The existing queue, password reveal, QR invite and staff sessions worked through the upgrade. A room edit reached both the original and the invite-created session without changing their queue state.
 - Captured, visually reviewed and published 13 synthetic-data browser frames in the [Design B gallery](QA.md#design-b-with-presentation-rooms). The gallery includes 11 and 16 faculties at Full HD and 4K, mobile, offline and reconnect, both admin forms, and room display for staff. Owner acceptance remains pending for the event hardware and actual room assignments. PR #1 remains the review vehicle for the proposed `v1.1.0` candidate.
+
+## 17. Final owner changes
+
+- Added the absent state and the attendance gate in SQLite transactions. Only a deliberate next action increments the queue. Attend, mark absent and undo each retain distinct history and replay behavior.
+- Migrated the faculty and history tables with a foreign-key integrity check. Sessions, invite access, room metadata and existing operation replay passed the migration regression.
+- `go test ./...` passed, including concurrent attendance and next operations from two staff sessions.
+- In progress: live display colors, staff controls, motion, and browser and deployment evidence.

@@ -219,7 +219,7 @@ func writeError(w http.ResponseWriter, err error) {
 		status, code = http.StatusBadRequest, err.Error()
 	case errMissing:
 		status, code = http.StatusNotFound, err.Error()
-	case errConflict, errOperation, errDuplicate, errAction, errUnavailable:
+	case errConflict, errOperation, errDuplicate, errAction, errAttendance, errUnavailable:
 		status, code = http.StatusConflict, err.Error()
 	default:
 		// Avoid printing request data, SQL arguments or credentials.

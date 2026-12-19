@@ -35,6 +35,9 @@ var schemaV2 string
 //go:embed schema-v3.sql
 var schemaV3 string
 
+//go:embed schema-v4.sql
+var schemaV4 string
+
 const (
 	sessionTTL = 12 * time.Hour
 	maxNumber  = 999999999
@@ -47,6 +50,7 @@ var (
 	errInvalid    = errors.New("invalid_input")
 	errConflict   = errors.New("stale_revision")
 	errOperation  = errors.New("operation_reused")
+	errAttendance = errors.New("attendance_required")
 	errAction     = errors.New("action_unavailable")
 	errDuplicate  = errors.New("credential_in_use")
 	errMissing    = errors.New("not_found")
@@ -95,7 +99,17 @@ func openStore(ctx context.Context, c config) (*store, error) {
 }
 
 func (s *store) initialize(ctx context.Context) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	// SQLite requires foreign keys to be off on the migration connection while
+	// rebuilding referenced tables. Check every reference before committing.
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+		return err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -113,7 +127,7 @@ func (s *store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
 			return err
 		}
-	case 1, 2, 3:
+	case 1, 2, 3, 4:
 		var old []byte
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
 			return err
@@ -145,6 +159,11 @@ func (s *store) initialize(ctx context.Context) error {
 			return err
 		}
 	}
+	if version < 4 {
+		if _, err := tx.ExecContext(ctx, schemaV4); err != nil {
+			return err
+		}
+	}
 	var admins int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM admin_credentials").Scan(&admins); err != nil {
 		return err
@@ -162,7 +181,19 @@ func (s *store) initialize(ctx context.Context) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	var invalidTable string
+	err = tx.QueryRowContext(ctx, `SELECT "table" FROM pragma_foreign_key_check LIMIT 1`).Scan(&invalidTable)
+	if err == nil {
+		return fmt.Errorf("invalid foreign key in %s", invalidTable)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
+	return err
 }
 
 func validPassword(password string) bool {
@@ -316,6 +347,7 @@ type publicFaculty struct {
 	Number           int    `json:"number"`
 	Status           string `json:"status"`
 	Revision         int64  `json:"revision"`
+	CallRevision     int64  `json:"call_revision,omitempty"`
 }
 
 type faculty struct {
@@ -324,13 +356,13 @@ type faculty struct {
 	CanUndo bool `json:"can_undo"`
 }
 
-const facultyFields = "id,name,presentation_room,position,number,status,revision,active,can_undo"
+const facultyFields = "id,name,presentation_room,position,number,status,revision,call_revision,active,can_undo"
 
 type scanner interface{ Scan(...any) error }
 
 func readFaculty(row scanner) (faculty, error) {
 	var f faculty
-	err := row.Scan(&f.ID, &f.Name, &f.PresentationRoom, &f.Position, &f.Number, &f.Status, &f.Revision, &f.Active, &f.CanUndo)
+	err := row.Scan(&f.ID, &f.Name, &f.PresentationRoom, &f.Position, &f.Number, &f.Status, &f.Revision, &f.CallRevision, &f.Active, &f.CanUndo)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errMissing
 	}
@@ -544,18 +576,25 @@ func (s *store) setStaffCredential(ctx context.Context, tx *sql.Tx, id int64, pa
 
 func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor, role string, m mutation, now int64) error {
 	number, status, canUndo := f.Number, f.Status, true
+	callRevision := f.CallRevision
 	switch m.Action {
 	case "next":
+		if status == "called" {
+			return errAttendance
+		}
 		if (status != "idle" && !m.Confirm) || number == maxNumber {
 			return errAction
 		}
 		number++
-		status = "called"
-	case "present":
+		status, callRevision = "called", f.Revision+1
+	case "present", "absent":
 		if status != "called" {
 			return errAction
 		}
-		status = "presenting"
+		status = "absent"
+		if m.Action == "present" {
+			status = "presenting"
+		}
 	case "undo":
 		if !f.CanUndo {
 			return errAction
@@ -577,7 +616,7 @@ func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor, role st
 	default:
 		return errInvalid
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE faculties SET number=?,status=?,can_undo=?,revision=revision+1,updated_at=? WHERE id=?", number, status, canUndo, now, f.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE faculties SET number=?,status=?,can_undo=?,revision=revision+1,call_revision=?,updated_at=? WHERE id=?", number, status, canUndo, callRevision, now, f.ID); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO queue_events(faculty_id,actor,operation_id,action,before_number,before_status,after_number,after_status,revision,created_at)

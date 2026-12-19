@@ -204,3 +204,66 @@ func TestFailedBootstrapLeavesDatabaseRecoverable(t *testing.T) {
 		t.Fatal("accepted incorrect key for existing DB")
 	}
 }
+
+func TestAttendanceBlocksNextAcrossStaffSessions(t *testing.T) {
+	s, _, admin := setupStore(t)
+	ctx := t.Context()
+	f := createFaculty(t, s, admin, 1, staffPassword)
+	first, err := s.login(ctx, "staff", "", staffPassword, sessionClient{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.login(ctx, "staff", "", staffPassword, sessionClient{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(token, action string, revision int64, id int, confirm bool) (faculty, bool, error) {
+		return s.mutate(ctx, token, "staff", "action", 0, mutation{OperationID: op(id), Revision: revision, Action: action, Confirm: confirm})
+	}
+
+	if _, _, err := run(first, "absent", f.Revision, 20, false); err != errAction {
+		t.Fatalf("idle attendance: %v", err)
+	}
+	called, _, err := run(first, "next", f.Revision, 21, false)
+	if err != nil || called.Number != 1 || called.CallRevision != called.Revision {
+		t.Fatalf("first call: %+v %v", called, err)
+	}
+	if _, _, err := run(second, "next", called.Revision, 22, true); err != errAttendance {
+		t.Fatalf("duplicate call: %v", err)
+	}
+
+	var absent faculty
+	var absentErr, nextErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { absent, _, absentErr = run(first, "absent", called.Revision, 23, false) })
+	wg.Go(func() { _, _, nextErr = run(second, "next", called.Revision, 24, true) })
+	wg.Wait()
+	if absentErr != nil || absent.Status != "absent" || absent.Number != 1 || absent.CallRevision != called.CallRevision || (nextErr != errAttendance && nextErr != errConflict) {
+		t.Fatalf("racing attendance and next: %+v %v %v", absent, absentErr, nextErr)
+	}
+	if replay, changed, err := run(second, "absent", called.Revision, 23, false); err != nil || changed || replay != absent {
+		t.Fatalf("cross-session replay: %+v %v %v", replay, changed, err)
+	}
+	if _, _, err := run(first, "present", absent.Revision, 25, false); err != errAction {
+		t.Fatalf("settled attendance changed directly: %v", err)
+	}
+
+	reopened, _, err := run(first, "undo", absent.Revision, 26, false)
+	if err != nil || reopened.Status != "called" || reopened.Number != 1 || reopened.CallRevision != called.CallRevision {
+		t.Fatalf("undo absent: %+v %v", reopened, err)
+	}
+	if _, _, err := run(second, "next", reopened.Revision, 27, true); err != errAttendance {
+		t.Fatalf("after undo: %v", err)
+	}
+	present, _, err := run(second, "present", reopened.Revision, 28, false)
+	if err != nil || present.Status != "presenting" || present.Number != 1 || present.CallRevision != called.CallRevision {
+		t.Fatalf("present: %+v %v", present, err)
+	}
+	if _, _, err := run(second, "next", present.Revision, 29, false); err != errAction {
+		t.Fatalf("unconfirmed next: %v", err)
+	}
+	next, _, err := run(second, "next", present.Revision, 30, true)
+	if err != nil || next.Status != "called" || next.Number != 2 || next.CallRevision != next.Revision {
+		t.Fatalf("confirmed next: %+v %v", next, err)
+	}
+}
