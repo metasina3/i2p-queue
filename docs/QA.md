@@ -2,9 +2,28 @@
 
 Playwright drove Chromium against the running Go application and a fresh SQLite database. The test creates synthetic faculty records and verifies browser traffic, layout and visible state. Captures contain neither submitted passwords nor session data. The screenshots are lossless WebP at their captured device sizes.
 
-## Owner-approved light revision
+## Design B with presentation rooms
 
-The test data is synthetic. The current gallery shows the complete approved branding. The QR image is masked in the browser capture, and the test revoked that invite before publication. Captures are lossless WebP at their recorded dimensions. Passwords, cookie values, invite fragments, databases and export files are excluded from the gallery.
+These are Chromium captures of the running application with synthetic faculties and room assignments. The [owner’s Design B mockup](design/tv-b-with-rooms.webp) is the visual reference. The live captures use the same local branding, with a white title and room section above a substantial colored number field. The form captures precede password entry and contain no credentials.
+
+| Screen | Capture |
+| --- | --- |
+| TV, 11 faculties in 4–4–3 rows | [1080p](screenshots/design-b/tv-board-11-1080.webp) · [4K](screenshots/design-b/tv-board-11-4k.webp) |
+| TV, 16 faculties and long labels | [1080p](screenshots/design-b/tv-board-16-1080.webp) · [4K](screenshots/design-b/tv-board-16-4k.webp) |
+| TV on mobile | [390 × 844 viewport](screenshots/design-b/tv-board-11-mobile.webp) |
+| TV connection recovery | [Offline at 1080p](screenshots/design-b/tv-board-offline-11-1080.webp) · [Offline at 4K](screenshots/design-b/tv-board-offline-11-4k.webp) · [Reconnected at 1080p](screenshots/design-b/tv-board-reconnected-10-1080.webp) |
+| Administrator room field | [Faculty roster](screenshots/design-b/admin-dashboard.webp) · [Create faculty](screenshots/design-b/admin-faculty-create.webp) · [Edit faculty](screenshots/design-b/admin-faculty-edit.webp) |
+| Staff room display | [Desktop](screenshots/design-b/staff-panel.webp) · [Mobile](screenshots/design-b/mobile-staff-panel.webp) |
+
+- The browser matrix exercised every count from 1 to 16 at 1920 × 1080 and 3840 × 2160. It measured equal cards and centered partial rows, tested the three tones and thin orange border, and verified the division between labels and numbers. Separate stress snapshots use nine-digit numbers and 80-character faculty and room labels. The mobile check covered a centered partial row, room fit and horizontal overflow. The committed frames show real live synthetic data from the server.
+- The end-to-end room scenario filled the editable «اتاق » default, updated the room in an open administrator, staff and TV context, and held the previous room while the TV and one staff browser were disconnected. The room edit preserved the queue number and state, produced no pulse, and reached the offline views in the reconnect snapshot. The test verifies Persian digits including leading zeros and a missing room line when unset.
+- Go’s schema 2 migration test used real encrypted credentials, an existing session, a valid invite and a committed call. The same test exercises v3 backup restoration and concurrent queue/room writes with a stale revision. Additional cases validate optional JSON values, trimming, label length and characters, role boundaries and plaintext label values in the public projection.
+- The non-root image built from the Design B application and test changes at `2f61c30` passed Compose at `/queue`, `/festival/rooms` and `/` on distinct app and host ports. Default-path backup and restore kept the edited room and the original queue-event count. Caddy and Nginx passed the HTTPS/WSS lifecycle and access suites. A separate same-volume upgrade from the previous schema 2 review image verified the existing password, invite, sessions and queue, then wrote the new room.
+- Use `TEST_TV_SHOTS` for the TV frames and `TEST_SCREENSHOTS` for the operator panels with the [existing image verification](#reproduce-the-revision-checks). The QA SQLite backup check includes the edited room. Physical viewing distance and the actual university room assignments remain part of owner acceptance.
+
+## Historical white-card light revision
+
+The test data is synthetic. This earlier gallery shows the complete approved branding. The QR image is masked in the browser capture, and the test revoked that invite before publication. Captures are lossless WebP at their recorded dimensions. Passwords, cookie values, invite fragments, databases and export files are excluded from the gallery.
 
 | Screen | Capture |
 | --- | --- |

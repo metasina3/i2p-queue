@@ -1,6 +1,6 @@
 # Final TV design B and configurable presentation rooms
 
-Status: owner selected design B on 2026-12-19 and requested the additional room field. Reference mockup and scope are recorded; code implementation and verification are pending.
+Status: implemented on PR #1. The browser evidence and verification are in [QA](QA.md#design-b-with-presentation-rooms). Owner acceptance is pending.
 
 Authoritative reference: [TV B with rooms — synthetic 1080p design mockup](design/tv-b-with-rooms.webp). This is a proposed design reference, not a browser capture or a confirmed room assignment. It supersedes the white-only card styling and the two-field-only card rule in [NEXT-REVISION.md](NEXT-REVISION.md). All other approved functionality and deployment/security requirements remain unchanged.
 
