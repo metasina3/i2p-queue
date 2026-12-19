@@ -458,3 +458,76 @@ dialog .queue-controls { margin-block: 12px; }
   .staff .attendance-icon { inline-size: 44px; block-size: 44px; }
   .staff-tools { margin-block-start: 4px; }
 }
+
+/* The attendance ledger is one RTL scroll surface, with a pinned faculty column. */
+.timeline { min-inline-size: 0; display: grid; gap: 12px; }
+.timeline-toolbar, .timeline-guide, .timeline-scroll-controls {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.timeline-day { display: grid; gap: 2px; }
+.timeline-day > time { font-size: 1.25rem; font-weight: 600; color: var(--ink); }
+.timeline-day-controls { display: flex; gap: 4px; align-items: center; }
+.timeline-day-controls button { padding-inline: 12px; }
+.timeline-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.timeline-legend > span { display: inline-flex; align-items: center; gap: 6px; font-size: .875rem; }
+.timeline-legend i { inline-size: 12px; block-size: 12px; border-radius: 3px; background: var(--number-field); border: 1px solid #0002; }
+.timeline-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; color: var(--secondary); }
+.timeline-scroll-controls { justify-content: flex-end; gap: 4px; }
+.timeline-scroll-controls button { padding: 4px 12px; }
+.timeline-viewport {
+  --pin-width: 216px;
+  min-inline-size: 0; max-inline-size: 100%; overflow-x: auto;
+  border: 1px solid var(--rule); border-radius: 12px;
+  background: var(--surface); overscroll-behavior-inline: contain;
+  scrollbar-color: #9aa8b2 var(--raised);
+}
+.timeline-table { border-collapse: separate; border-spacing: 0; min-inline-size: 100%; inline-size: max-content; text-align: start; }
+.timeline-table th, .timeline-table td { border-block-end: 1px solid var(--rule); vertical-align: middle; text-align: start; }
+.timeline-table tr:last-child > * { border-block-end: 0; }
+.timeline-table thead th { padding: 8px 16px; background: var(--raised); font-size: .875rem; font-weight: 500; color: var(--secondary); border-block-end: 1px solid var(--rule); }
+.timeline-table .timeline-faculty {
+  position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface);
+  min-inline-size: var(--pin-width); inline-size: var(--pin-width); max-inline-size: var(--pin-width);
+  padding: 12px; border-inline-end: 1px solid var(--rule); white-space: normal; overflow-wrap: anywhere;
+}
+.timeline-table thead .timeline-faculty { z-index: 2; background: var(--raised); padding: 8px 12px; }
+.timeline-faculty > strong, .timeline-faculty > small { display: block; font-size: .875rem; }
+.timeline-faculty > strong { font-size: 1rem; line-height: 1.5; }
+.timeline-inactive { color: var(--muted); }
+.timeline-table td { padding: 8px 12px; }
+.timeline-track { list-style: none; padding: 0; margin: 0; display: flex; gap: 8px; align-items: stretch; }
+.timeline-ticket {
+  position: relative; flex: 0 0 112px; inline-size: 112px; min-block-size: 116px;
+  border: 1px solid color-mix(in srgb, var(--number-field) 45%, var(--rule)); border-block-start: 3px solid var(--number-field);
+  background: color-mix(in srgb, var(--number-field) 9%, white);
+  border-radius: 8px; padding: 6px 8px; display: grid; align-content: start; gap: 3px;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+.timeline-ticket-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.timeline-ticket-top strong { font-size: 1.6rem; line-height: 1.3; min-inline-size: 0; overflow-wrap: anywhere; }
+.timeline-now { font-size: .8125rem; border-radius: 4px; padding: 0 4px; color: var(--number-ink); background: var(--number-field); flex: none; }
+.timeline-state { font-size: .875rem; font-weight: 500; line-height: 1.4; }
+.timeline-times { display: grid; gap: 2px; font-size: .8125rem; color: var(--secondary); }
+.timeline-times > div { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.timeline-times time { color: var(--text); unicode-bidi: isolate; white-space: nowrap; }
+.timeline-current { outline: 1px solid var(--number-field); outline-offset: -1px; }
+.timeline-round-label { color: var(--muted); font-size: .8125rem; line-height: 1.4; }
+.timeline-empty { color: var(--muted); font-size: .875rem; display: inline-block; padding-block: 16px; }
+@media (max-width: 620px) {
+  .timeline { gap: 8px; }
+  .timeline-toolbar { gap: 8px; }
+  .timeline-day > time { font-size: 1.0625rem; }
+  .timeline-guide { gap: 4px; }
+  .timeline-legend { gap: 4px 12px; }
+  .timeline-viewport { --pin-width: min(120px, 36vw); }
+  .timeline-table .timeline-faculty { padding: 8px; }
+  .timeline-table td { padding: 8px; }
+  .timeline-ticket { inline-size: 100px; flex-basis: 100px; padding-inline: 6px; }
+  .timeline-faculty > strong { font-size: .875rem; }
+  .timeline-scroll-controls button { font-size: .875rem; }
+}
+
+@media (max-width: 620px) {
+  .admin-side nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-side nav > :is(a, button) { white-space: normal; font-size: .875rem; padding: 6px 8px; line-height: 1.5; text-align: start; }
+}

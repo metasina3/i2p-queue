@@ -82,6 +82,7 @@ func newServer(c config, s *store) (*server, error) {
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/password", a.mutate("admin", "password"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/actions", a.mutate("admin", "action"))
 	a.api.HandleFunc("GET /api/admin/events", a.events)
+	a.api.HandleFunc("GET /api/admin/timeline", a.timeline)
 	a.api.HandleFunc("GET /api/admin/display", a.getPalette)
 	a.api.HandleFunc("PUT /api/admin/display", a.putPalette)
 	a.api.HandleFunc("POST /api/auth/staff/invite", a.redeemInvite)

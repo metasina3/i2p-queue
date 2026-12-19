@@ -26,6 +26,17 @@ export interface AdminFaculty extends Faculty {
   recent_attendance: { number: number, status: Status }[]
 }
 
+export interface TimelineTicket {
+  id: number
+  faculty_id: number
+  number: number
+  round: number
+  status: Status
+  called_at: number
+  attendance_at?: number
+  current: boolean
+}
+
 export interface QueueEvent {
   id: number
   name: string
@@ -73,7 +84,7 @@ export class ApiError extends Error {
 }
 
 async function send(path: string, method: string, body?: object): Promise<Response> {
-  const response = await fetch(url('api/' + path), {
+  const response = await fetch(new URL('api/' + path, document.baseURI), {
     method,
     cache: 'no-store',
     headers: body && { 'Content-Type': 'application/json' },

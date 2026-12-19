@@ -1,13 +1,14 @@
-import { Building2, ClipboardList, Download, Palette, Plus, QrCode, RefreshCw } from 'lucide-react'
+import { Building2, ClipboardList, Download, PanelsTopLeft, Palette, Plus, QrCode, RefreshCw } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { actionLabel, api, ApiError, asciiDigits, errorMessage, fa, numberText, roomText, statusLabel, url, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
 import { CredentialExport, FacultyAccess, FacultyQR } from './access'
 import { DisplaySettings } from './display'
+import { QueueTimeline } from './timeline'
 import { numberStyle, type StateColors } from './palette'
 import { useCommand, useLive, type Commands } from './live'
 
-type Section = 'faculties' | 'events'
+type Section = 'faculties' | 'timeline' | 'events'
 type Editor = { kind: 'create' } | { kind: 'edit' | 'password' | 'queue' | 'access' | 'qr', faculty: Faculty }
 const eventTime = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'short', timeStyle: 'short' })
 
@@ -41,14 +42,14 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
   const online = live.link === 'live'
   const command = useCommand('admin', online, expired)
   const display = window.location.pathname === url('admin/display')
-  const [section, setSection] = useState<Section>(window.location.hash === '#events' ? 'events' : 'faculties')
+  const [section, setSection] = useState<Section>(window.location.hash === '#events' ? 'events' : window.location.hash === '#timeline' ? 'timeline' : 'faculties')
   const [exportOpen, setExportOpen] = useState(false)
   const [editor, setEditor] = useState<Editor>()
   const [events, setEvents] = useState<QueueEvent[]>([])
   const [eventError, setEventError] = useState('')
   const [eventLoading, setEventLoading] = useState(false)
   const [confirmation, setConfirmation] = useState<{ faculty: Faculty, action: 'next' | 'reset' }>()
-  const historyVersion = live.faculties.map(f => f.revision).join(',')
+  const historyVersion = live.faculties.map(f => f.faculty_id + ':' + f.revision).join(',')
   const blocked = !online || command.busy || command.pending
 
   useEffect(() => {
@@ -83,10 +84,13 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
         <nav aria-label="بخش‌های مدیریت">
           {display ? <>
             <a href={url('admin')}><Building2 aria-hidden="true" />دانشکده‌ها</a>
+            <a href={url('admin') + '#timeline'}><PanelsTopLeft aria-hidden="true" />نمای زنده نوبت‌ها</a>
             <a href={url('admin') + '#events'}><ClipboardList aria-hidden="true" />تاریخچه نوبت‌ها</a>
           </> : <>
             <button className={section === 'faculties' ? 'current' : 'quiet'} aria-current={section === 'faculties' ? 'page' : undefined}
               onClick={() => setSection('faculties')}><Building2 aria-hidden="true" />دانشکده‌ها</button>
+            <button className={section === 'timeline' ? 'current' : 'quiet'} aria-current={section === 'timeline' ? 'page' : undefined}
+              onClick={() => setSection('timeline')}><PanelsTopLeft aria-hidden="true" />نمای زنده نوبت‌ها</button>
             <button className={section === 'events' ? 'current' : 'quiet'} aria-current={section === 'events' ? 'page' : undefined}
               onClick={() => setSection('events')}><ClipboardList aria-hidden="true" />تاریخچه نوبت‌ها</button>
           </>}
@@ -97,9 +101,10 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       </aside>
       <main className="admin-main">
         <header className="page-title">
-          <h1>{display ? 'تنظیمات نمایش' : section === 'faculties' ? 'دانشکده‌ها' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
+          <h1>{display ? 'تنظیمات نمایش' : section === 'faculties' ? 'دانشکده‌ها' : section === 'timeline' ? 'نمای زنده نوبت‌ها' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
         </header>
-        {display ? <DisplaySettings palette={live.palette} online={online} expired={expired} /> : section === 'faculties' ? <>
+        {display ? <DisplaySettings palette={live.palette} online={online} expired={expired} /> : section === 'timeline' ? <QueueTimeline faculties={live.faculties} colors={live.palette} online={online} received={live.received}
+          revision={historyVersion} expired={expired} /> : section === 'faculties' ? <>
           <div className="list-toolbar">
             <p>{live.received ? `${fa(live.faculties.filter(f => f.active).length)} از ${fa(live.faculties.length)} دانشکده فعال` : 'در انتظار وضعیت دانشکده‌ها'}</p>
             <div className="buttons">
