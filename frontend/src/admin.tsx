@@ -5,6 +5,7 @@ import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueContr
 import { CredentialExport, FacultyAccess, FacultyQR } from './access'
 import { QRSettings } from './publicqr'
 import { DisplaySettings } from './display'
+import { TVTextSettings } from './tv-text-settings'
 import { Reports } from './reports'
 import { QueueTimeline } from './timeline'
 import { numberStyle, type StateColors } from './palette'
@@ -127,7 +128,9 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
         <header className="page-title">
           <h1>{display ? 'تنظیمات نمایش' : section === 'faculties' ? 'دانشکده‌ها' : section === 'timeline' ? 'نمای زنده نوبت‌ها' : section === 'reports' ? 'گزارش‌ها و خروجی' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
         </header>
-        {display ? <><DisplaySettings palette={live.palette} online={online} expired={expired} /><QRSettings layout={live.qr} online={online} /></> : section === 'timeline' ? <QueueTimeline key={focusedFaculty} facultyActions={facultyActions} faculties={live.faculties} colors={live.palette} online={online} received={live.received}
+        {display ? <><DisplaySettings palette={live.palette} online={online} expired={expired} />
+          <TVTextSettings layout={live.tvText} colors={live.palette} online={online} expired={expired} />
+          <QRSettings layout={live.qr} online={online} /></> : section === 'timeline' ? <QueueTimeline key={focusedFaculty} facultyActions={facultyActions} faculties={live.faculties} colors={live.palette} online={online} received={live.received}
           revision={historyVersion} today={live.day} initialFaculty={focusedFaculty} expired={expired} /> : section === 'reports'
           ? <Reports faculties={live.faculties} today={live.day} initialFaculty={focusedFaculty} online={online} /> : section === 'faculties' ? <>
           <div className="list-toolbar">

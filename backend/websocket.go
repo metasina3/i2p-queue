@@ -164,6 +164,7 @@ func (a *server) touchSession(ctx context.Context, id string) error {
 
 type liveSnapshot struct {
 	QR        qrLayout       `json:"qr"`
+	TVText    tvTextLayout   `json:"tv_text"`
 	Day       string         `json:"day"`
 	Type      string         `json:"type"`
 	Faculties any            `json:"faculties"`
@@ -189,5 +190,9 @@ func (a *server) snapshot(ctx context.Context, token, role string) (liveSnapshot
 	if err != nil {
 		return liveSnapshot{}, err
 	}
-	return liveSnapshot{QR: qr, Day: day, Type: "snapshot", Faculties: state, Palette: palette}, tx.Commit()
+	tvText, err := readTVText(ctx, tx)
+	if err != nil {
+		return liveSnapshot{}, err
+	}
+	return liveSnapshot{TVText: tvText, QR: qr, Day: day, Type: "snapshot", Faculties: state, Palette: palette}, tx.Commit()
 }

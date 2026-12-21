@@ -398,17 +398,24 @@ test('TV fits nine Persian digits and 80-character faculty and room labels', asy
     presentation_room: index === 10 ? stressRoom : rooms[index],
     status: 'called', number: 987_654_321, revision: 1,
   }))
+  let scale = 100
   await page.routeWebSocket('**/ws', socket => {
-    socket.send(JSON.stringify({ type: 'snapshot', faculties }))
+    socket.send(JSON.stringify({
+      type: 'snapshot', faculties, tv_text: { faculty: scale, room: scale, number: scale, revision: 1 },
+    }))
   })
-  for (const viewport of sizes) {
-    await page.setViewportSize(viewport)
-    await page.goto('./')
-    await page.evaluate(() => document.fonts.ready)
-    await assertBoard(page, 16)
-    await expect(page.locator('.ticket strong').first()).toHaveText('۹۸۷۶۵۴۳۲۱')
-    await expect(page.locator('.ticket').nth(10).getByRole('heading')).toHaveText(stressName)
-    await expect(page.locator('.ticket').nth(10).locator('.tv-room')).toHaveText(stressRoom)
-    await expect(page.locator('.queue-heartbeat')).toHaveCount(0)
+  for (const preference of [100, 140]) {
+    scale = preference
+    for (const viewport of sizes) {
+      await page.setViewportSize(viewport)
+      await page.goto('./')
+      await page.evaluate(() => document.fonts.ready)
+      await expect(page.locator('.ticket').first()).toHaveCSS('--tv-number-scale', String(scale / 100))
+      await assertBoard(page, 16)
+      await expect(page.locator('.ticket strong').first()).toHaveText('۹۸۷۶۵۴۳۲۱')
+      await expect(page.locator('.ticket').nth(10).getByRole('heading')).toHaveText(stressName)
+      await expect(page.locator('.ticket').nth(10).locator('.tv-room')).toHaveText(stressRoom)
+      await expect(page.locator('.queue-heartbeat')).toHaveCount(0)
+    }
   }
 })

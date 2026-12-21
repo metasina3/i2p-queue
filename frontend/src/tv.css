@@ -81,21 +81,24 @@
 }
 
 .tv .ticket {
-  display: grid;
   flex: 0 0 var(--tv-tile-width, 100%);
   block-size: var(--tv-tile-height, 140px);
+}
+
+.tv-ticket {
+  display: grid;
   min-inline-size: 0;
   container-type: size;
 }
 
-.tv .queue-card {
+.tv-ticket .queue-card {
   grid-template-rows: 45% minmax(0, 1fr);
   min-block-size: 0;
-  border: clamp(1px, 0.1vmin, 2px) solid var(--tv-accent);
+  border: clamp(1px, 0.1vmin, 2px) solid var(--tv-accent, var(--queue-border));
   border-radius: clamp(8px, 1.67vmin, 36px);
   box-shadow: 0 clamp(2px, 0.46vmin, 10px) 0 rgb(66 54 41 / 8%);
   background: #fff;
-  color: var(--tv-ink);
+  color: var(--tv-ink, #202834);
   text-align: center;
 }
 
@@ -114,7 +117,7 @@
 }
 
 .tv-label,
-.tv .number-field {
+.tv-ticket .number-field {
   display: grid;
   place-items: center;
   min-inline-size: 0;
@@ -129,25 +132,26 @@
 }
 
 .tv-label h2 {
-  font-size: min(7.5cqi, 14cqb, 7svmin);
+  font-size: calc(min(7.5cqi, 14cqb, 7svmin) * var(--tv-faculty-scale));
   font-weight: 500;
 }
 
 .tv-room {
   color: #344755;
   line-height: 1.2;
-  font-size: min(6.2cqi, 12.5cqb, 5svmin);
+  font-size: calc(min(6.2cqi, 12.5cqb, 5svmin) * var(--tv-room-scale));
 }
 
-.tv .number-field strong {
-  font-size: min(46cqb, calc(146cqi / var(--number-figures)), 24svmin);
+.tv-ticket .number-field strong {
+  /* Allow a larger preference while keeping the digits within the colored field. */
+  font-size: min(calc(min(46cqb, calc(146cqi / var(--number-figures)), 24svmin) * var(--tv-number-scale)), 51cqb, calc(146cqi / var(--number-figures)));
   line-height: 1.04;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.tv .state-idle .number-field strong {
-  font-size: min(28cqb, 32cqi, 14svmin);
+.tv-ticket.state-idle .number-field strong {
+  font-size: min(calc(min(28cqb, 32cqi, 14svmin) * var(--tv-number-scale)), 51cqb);
 }
 
 .tv-empty {
