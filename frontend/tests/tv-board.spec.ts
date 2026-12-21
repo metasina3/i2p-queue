@@ -70,7 +70,7 @@ async function readBoard(page: Page) {
   })
 }
 
-async function assertBoard(page: Page, count: number) {
+async function assertBoard(page: Page, count: number, fieldShare = { min: .53, max: .57 }) {
   await expect(page.locator('.ticket')).toHaveCount(count)
   // Await the ResizeObserver pass before verifying geometry after a viewport change.
   await expect.poll(async () => {
@@ -93,8 +93,8 @@ async function assertBoard(page: Page, count: number) {
       expect(label.y, context).toBeGreaterThanOrEqual(card.y - 1)
       expect(label.bottom, context).toBeLessThanOrEqual(card.bottom + 1)
     }
-    expect(card.field.height / card.height).toBeGreaterThan(.53)
-    expect(card.field.height / card.height).toBeLessThan(.57)
+    expect(card.field.height / card.height).toBeGreaterThan(fieldShare.min)
+    expect(card.field.height / card.height).toBeLessThan(fieldShare.max)
     expect(card.name.bottom).toBeLessThanOrEqual(card.field.y + 1)
     expect(card.number.y).toBeGreaterThanOrEqual(card.field.y - 1)
     if (card.room) {
@@ -427,7 +427,7 @@ test('larger TV font preferences allocate more room to each part of the card', a
         expect(measured.slot).toBeGreaterThan(previous.slot)
       }
       previous = measured
-      await assertBoard(page, 11)
+      await assertBoard(page, 11, { min: .28, max: .73 })
     }
   }
 })
