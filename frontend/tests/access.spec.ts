@@ -45,7 +45,7 @@ test('faculty access, session revocation, downloads and staff installation', asy
     })
     expect(created.ok()).toBe(true)
     const { faculty_id: id } = await created.json()
-    const row = admin.locator(`.faculty-row[data-faculty=${id}]`)
+    const row = admin.locator(`.faculty-row[data-faculty="${id}"]`)
     await row.getByRole('button', { name: 'دسترسی', exact: true }).click()
     const dialog = admin.getByRole('dialog')
     await dialog.getByRole('button', { name: 'نمایش رمز دانشکده' }).click()
