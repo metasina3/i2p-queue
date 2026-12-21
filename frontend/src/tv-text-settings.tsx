@@ -71,7 +71,7 @@ export function TVTextSettings({ layout, colors, online, expired }: {
         <ul><TVCard faculty={sample} colors={colors} sizes={sizes} /></ul>
       </figure>
     </div>
-    <p className="tv-text-note">اندازه‌ها برای همهٔ دانشکده‌ها اعمال می‌شوند. متن بلند متناسب با فضای کارت کوچک می‌شود.</p>
+    <p className="tv-text-note">اندازه‌ها برای همهٔ دانشکده‌ها اعمال می‌شوند. فضای هر بخش کارت با اندازهٔ انتخابی تنظیم می‌شود.</p>
     {stale && <div className="feedback failure" role="status">
       <span>اندازه‌ها در دستگاه دیگری تغییر کردند</span>
       <button type="button" disabled={!online || saving} onClick={() => { setDraft(undefined); setMessage(undefined) }}>بارگیری اندازه‌های فعلی</button>
