@@ -7,7 +7,7 @@ import { numberStyle, type StateColors } from './palette'
 
 const labels: Record<Status, string> = { called: 'در انتظار', presenting: 'حاضر', absent: 'غایب', idle: 'بلاتکلیف' }
 
-function TimelineCard({ ticket, colors, newRound }: { ticket: TimelineTicket, colors: StateColors, newRound: boolean }) {
+function TimelineCard({ ticket, facultyName, colors, newRound }: { ticket: TimelineTicket, facultyName: string, colors: StateColors, newRound: boolean }) {
   return <li className={'timeline-ticket' + (ticket.current ? ' timeline-current' : '') + (newRound ? ' timeline-round' : '')}
     style={numberStyle(colors[ticket.status])} data-number={ticket.number} data-round={ticket.round}>
     <div className="timeline-ticket-top">
@@ -16,6 +16,7 @@ function TimelineCard({ ticket, colors, newRound }: { ticket: TimelineTicket, co
     </div>
     <div className="timeline-state">{labels[ticket.status]}</div>
     <small>{showDay(ticket.day)}</small>
+    {ticket.faculty_name && ticket.faculty_name !== facultyName && <small><bdi>{ticket.faculty_name}</bdi></small>}
     {ticket.presentation_room && <small><bdi>{roomText(ticket.presentation_room)}</bdi></small>}
     <div className="timeline-times">
       <div><span>فراخوان</span><time dateTime={new Date(ticket.called_at * 1000).toISOString()} dir="ltr">{clock.format(ticket.called_at * 1000)}</time></div>
@@ -148,7 +149,7 @@ export function QueueTimeline({ faculties, colors, online, received, revision, t
               </th>
               <td>
                 {row.length > 0 ? <ul className="timeline-track" aria-label={'نوبت‌های ' + f.name}>{row.map((ticket, index) =>
-                  <TimelineCard key={ticket.id} ticket={ticket} colors={colors} newRound={ticket.round > 1 && (index === row.length - 1 || row[index + 1].round !== ticket.round)} />
+                  <TimelineCard key={ticket.id} ticket={ticket} facultyName={f.name} colors={colors} newRound={ticket.round > 1 && (index === row.length - 1 || row[index + 1].round !== ticket.round)} />
                 )}</ul> : <span className="timeline-empty">{tickets ? 'نوبتی در این روز ثبت نشده' : '—'}</span>}
               </td>
             </tr>

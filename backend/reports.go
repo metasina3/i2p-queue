@@ -168,7 +168,7 @@ func (a *server) reportData(ctx context.Context, token string, req reportRequest
 		if req.Kind != "timeline" && req.Kind != t.Status && !(req.Kind == "pending" && (t.Status == "called" || t.Status == "idle")) {
 			continue
 		}
-		name := f.Name
+		name := f.Name + " (نام فعلی)"
 		if t.FacultyName != nil {
 			name = *t.FacultyName
 		}
