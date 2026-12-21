@@ -107,8 +107,10 @@
 }
 
 .tv-info.has-room {
-  grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: clamp(2px, 1.5cqb, 8px);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: clamp(2px, .7cqb, 6px);
+  padding-block: clamp(2px, 1.4cqb, 16px);
+  padding-inline: clamp(6px, 2cqi, 24px);
 }
 
 .tv-label,
@@ -133,6 +135,7 @@
 
 .tv-room {
   color: #344755;
+  line-height: 1.2;
   font-size: min(6.2cqi, 12.5cqb, 5svmin);
 }
 

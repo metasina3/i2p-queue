@@ -2,6 +2,20 @@
 
 Playwright drove Chromium against the running Go application and a fresh SQLite database. The test creates synthetic faculty records and verifies browser traffic, layout and visible state. Captures contain neither submitted passwords nor session data. The screenshots are lossless WebP at their captured device sizes.
 
+## v1.5.0 — Tehran workday, export and public QR
+
+| View | Chromium captures |
+| --- | --- |
+| Public TV with 11 faculties | [1080p](screenshots/v1.5.0/tv-board-11-1080.webp) · [4K](screenshots/v1.5.0/tv-board-11-4k.webp) · [1366 × 768](screenshots/v1.5.0/tv-11-1366x768.webp) |
+| The public link on phones and tablets | [768 × 1024](screenshots/v1.5.0/tv-11-768x1024.webp) · [390 × 844](screenshots/v1.5.0/tv-board-11-mobile.webp) · [320 × 568](screenshots/v1.5.0/tv-11-320x568.webp) |
+| Administration | [Absences](screenshots/v1.5.0/absences.webp) · [Timeline](screenshots/v1.5.0/timeline.webp) · [Reports](screenshots/v1.5.0/reports.webp) · [Live QR settings](screenshots/v1.5.0/qr-settings.webp) |
+
+- The 1080p and 4K matrix covers every roster size from 1 to 16, including 1, 4, 8, 11 and 15. Actual captures use synthetic faculty and room data. The QR image contains the test instance’s public page URL.
+- Real Chromium tests decoded the QR, applied position and size through the admin panel and WebSocket, and verified that old numbers clear at Tehran midnight while the browser is offline. The TV regression also covers long names and rooms, nine Persian digits, reduced motion and reconnect.
+- The report test exercised the three download formats through the admin interface. The Go tests verify effective attendance, a three-day ledger with a gap, archive and revocation, SQLite counts, authenticated exports, workbook values, PDF pagination and individual PNG pages inside a ZIP.
+- An authentic v1.4.0 image populated the old named volume. The migration script checked the preserved audit history, access and room metadata after mounting the copy in the new version and rejected a second copy into that destination. Public and privileged representations of the migrated absence were verified independently.
+- Verify with `go test -race -count=1 ./...` under `backend`, and `deploy/verify-image.sh IMAGE`, `deploy/verify-proxies.sh IMAGE`, and `deploy/verify-migration.sh IMAGE`. The branch and release workflows exercise the canonical Dockerfile and record their own results.
+
 ## Public display and absence audit
 
 - TV keeps a no-show in the called color with the same number and completes any heartbeat already running. Staff sees the committed absence, including after reconnect. The public HTTP response and WebSocket snapshot both project it as called.
