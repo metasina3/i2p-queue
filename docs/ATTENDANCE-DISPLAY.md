@@ -15,7 +15,7 @@ The administrator can also record attendance from the faculty queue dialog. Afte
 
 Open «تنظیمات نمایش» in the manager panel (`/queue/admin/display` with the default base path). Each of the four states has a color picker and a preview. The absent color applies to the staff and manager panels. The app selects a legible foreground automatically. The reset button loads the original colors into the preview. Select «ذخیرهٔ رنگ‌ها» to apply the preview to TV and staff. If someone saves a newer palette first, load the current colors before editing again.
 
-در بخش «اندازهٔ متن کارت‌های تلویزیون» سه کنترل جداگانه برای نام دانشکده، محل ارائه و شمارهٔ نوبت وجود دارد. بازهٔ هر کنترل ۷۰ تا ۱۴۰ درصد و مقدار پیش‌فرض ۱۰۰ درصد است. پیش‌نمایش هم‌زمان با تغییر کنترل‌ها به‌روز می‌شود. دکمهٔ «ذخیرهٔ اندازه‌ها» تنظیم را در SQLite نگه می‌دارد و به نمایشگرهای متصل می‌فرستد. برای برگشت به مقدارهای اولیه، «بازنشانی اندازه‌ها» را بزنید و ذخیره کنید. تنظیم برای همهٔ کارت‌های عمومی است و اندازهٔ متن بلند بر اساس فضای کارت محدود می‌شود.
+در بخش «اندازهٔ متن کارت‌های تلویزیون» سه کنترل جداگانه برای نام دانشکده، محل ارائه و شمارهٔ نوبت وجود دارد. بازهٔ هر کنترل ۷۰ تا ۱۴۰ درصد و مقدار پیش‌فرض ۱۰۰ درصد است. پیش‌نمایش هم‌زمان با تغییر کنترل‌ها به‌روز می‌شود. دکمهٔ «ذخیرهٔ اندازه‌ها» تنظیم را در SQLite نگه می‌دارد و به نمایشگرهای متصل می‌فرستد. برای برگشت به مقدارهای اولیه، «بازنشانی اندازه‌ها» را بزنید و ذخیره کنید. تنظیم برای همهٔ کارت‌های عمومی است و فضای نام، محل و شماره بر اساس اندازه‌های انتخابی بین آن‌ها تقسیم می‌شود. اگر متن خیلی بلند باشد، اندازه به‌قدری کاهش می‌یابد که کامل در کارت جا بگیرد.
 
 | State | Default |
 | --- | --- |

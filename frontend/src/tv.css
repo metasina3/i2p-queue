@@ -92,7 +92,7 @@
 }
 
 .tv-ticket .queue-card {
-  grid-template-rows: 45% minmax(0, 1fr);
+  grid-template-rows: var(--tv-info-share) minmax(0, 1fr);
   min-block-size: 0;
   border: clamp(1px, 0.1vmin, 2px) solid var(--tv-accent, var(--queue-border));
   border-radius: clamp(8px, 1.67vmin, 36px);
@@ -110,7 +110,7 @@
 }
 
 .tv-info.has-room {
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1.12fr);
+  grid-template-rows: minmax(0, var(--tv-faculty-row)) minmax(0, var(--tv-room-row));
   gap: clamp(2px, .7cqb, 6px);
   padding-block: clamp(2px, 1.4cqb, 16px);
   padding-inline: clamp(6px, 2cqi, 24px);
@@ -143,15 +143,14 @@
 }
 
 .tv-ticket .number-field strong {
-  /* Allow a larger preference while keeping the digits within the colored field. */
-  font-size: min(calc(min(46cqb, calc(146cqi / var(--number-figures)), 24svmin) * var(--tv-number-scale)), 51cqb, calc(146cqi / var(--number-figures)));
+  font-size: calc(min(46cqb, calc(146cqi / var(--number-figures)), 24svmin) * var(--tv-number-scale));
   line-height: 1.04;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .tv-ticket.state-idle .number-field strong {
-  font-size: min(calc(min(28cqb, 32cqi, 14svmin) * var(--tv-number-scale)), 51cqb);
+  font-size: calc(min(28cqb, 32cqi, 14svmin) * var(--tv-number-scale));
 }
 
 .tv-empty {

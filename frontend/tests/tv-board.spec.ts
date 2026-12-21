@@ -70,7 +70,7 @@ async function readBoard(page: Page) {
   })
 }
 
-async function assertBoard(page: Page, count: number) {
+async function assertBoard(page: Page, count: number, fieldShare = { min: .53, max: .57 }) {
   await expect(page.locator('.ticket')).toHaveCount(count)
   // Await the ResizeObserver pass before verifying geometry after a viewport change.
   await expect.poll(async () => {
@@ -93,8 +93,8 @@ async function assertBoard(page: Page, count: number) {
       expect(label.y, context).toBeGreaterThanOrEqual(card.y - 1)
       expect(label.bottom, context).toBeLessThanOrEqual(card.bottom + 1)
     }
-    expect(card.field.height / card.height).toBeGreaterThan(.53)
-    expect(card.field.height / card.height).toBeLessThan(.57)
+    expect(card.field.height / card.height).toBeGreaterThan(fieldShare.min)
+    expect(card.field.height / card.height).toBeLessThan(fieldShare.max)
     expect(card.name.bottom).toBeLessThanOrEqual(card.field.y + 1)
     expect(card.number.y).toBeGreaterThanOrEqual(card.field.y - 1)
     if (card.room) {
@@ -387,6 +387,48 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
     expect(foreignRequests).toEqual([])
   } finally {
     await Promise.all([context.close(), manager.dispose()])
+  }
+})
+
+test('larger TV font preferences allocate more room to each part of the card', async ({ page }) => {
+  const faculty: PublicFaculty = {
+    faculty_id: 1, position: 1, name: 'علوم', presentation_room: 'اتاق ۲',
+    status: 'called', number: 24, revision: 1,
+  }
+  const faculties = Array.from({ length: 11 }, (_, i) => ({ ...faculty, faculty_id: i + 1, position: i + 1 }))
+  const selectors = { faculty: 'h2', room: '.tv-room', number: '.number-field strong' }
+  type Field = keyof typeof selectors
+  let send: (field: Field, scale: number) => void = () => {}
+  await page.routeWebSocket('**/ws', socket => {
+    send = (field, scale) => socket.send(JSON.stringify({
+      type: 'snapshot', faculties,
+      tv_text: { faculty: 100, room: 100, number: 100, [field]: scale, revision: 1 },
+    }))
+    send('faculty', 100)
+  })
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.goto('./')
+  await page.evaluate(() => document.fonts.ready)
+  const card = page.locator('.tv-ticket').first()
+  for (const field of Object.keys(selectors) as Field[]) {
+    const read = () => card.locator(selectors[field]).evaluate(el => ({
+      font: Number.parseFloat(getComputedStyle(el).fontSize),
+      slot: el.parentElement!.getBoundingClientRect().height,
+    }))
+    let previous: Awaited<ReturnType<typeof read>> | undefined
+    for (const scale of [100, 120, 140]) {
+      send(field, scale)
+      for (const other of Object.keys(selectors) as Field[]) {
+        await expect(card).toHaveCSS(`--tv-${other}-scale`, String(other === field ? scale / 100 : 1))
+      }
+      const measured = await read()
+      if (previous) {
+        expect(measured.font).toBeGreaterThan(previous.font)
+        expect(measured.slot).toBeGreaterThan(previous.slot)
+      }
+      previous = measured
+      await assertBoard(page, 11, { min: .28, max: .73 })
+    }
   }
 })
 

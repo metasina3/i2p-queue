@@ -5,22 +5,29 @@ import type { StateColors } from './palette'
 import type { TVTextSizes } from './tv-text'
 import './tv.css'
 
-function fitLabel(label: HTMLElement | null) {
+function fitText(label: HTMLElement | null, singleLine = false) {
   const slot = label?.parentElement
   if (!label || !slot) return
   label.style.removeProperty('font-size')
-  const ceiling = slot.getBoundingClientRect().height
+  const bounds = slot.getBoundingClientRect()
+  if (!bounds.width || !bounds.height) return
   const text = document.createRange()
   text.selectNodeContents(label)
-  if (ceiling === 0 || text.getBoundingClientRect().height <= ceiling) return
+  const fits = () => {
+    const ink = text.getBoundingClientRect()
+    // Persian font metrics include space above and below digits which their
+    // CSS line box already reserves. Measure the numeral's line box for height.
+    const height = singleLine ? label.getBoundingClientRect().height : ink.height
+    return height <= bounds.height && ink.width <= bounds.width
+  }
+  if (fits()) return
 
-  // Fit the measured line breaks using the actual local font and label width.
   let low = 1
   let high = Number.parseFloat(getComputedStyle(label).fontSize)
-  for (let step = 0; step < 8; step++) {
+  for (let step = 0; step < 9; step++) {
     const probe = (low + high) / 2
     label.style.fontSize = `${probe}px`
-    if (text.getBoundingClientRect().height <= ceiling) low = probe
+    if (fits()) low = probe
     else high = probe
   }
   label.style.fontSize = `${Math.floor(low * 4) / 4}px`
@@ -39,12 +46,19 @@ export function TVCard({ faculty, colors, heartbeat, sizes, grid }: {
   const place = faculty.presentation_room && roomText(faculty.presentation_room)
 
   const { faculty: facultySize, room: roomSize, number: numberSize } = sizes
+  const facultyWeight = (facultySize / 100) ** 2
+  const roomWeight = (roomSize / 100) ** 2
+  const numberWeight = (numberSize / 100) ** 2
+  const infoWeight = place ? (facultyWeight + 1.12 * roomWeight) / 2.12 : facultyWeight
+  // Keep the remaining labels usable when one preference is at its maximum.
+  const infoShare = Math.max(28, Math.min(70, 4500 * infoWeight / (45 * infoWeight + 55 * numberWeight)))
   useLayoutEffect(() => {
     const element = ticket.current
     if (!element) return
     const fit = () => {
-      fitLabel(title.current)
-      fitLabel(room.current)
+      fitText(title.current)
+      fitText(room.current)
+      fitText(element.querySelector('.number-field strong'), true)
     }
     fit()
     const observer = new ResizeObserver(fit)
@@ -54,12 +68,15 @@ export function TVCard({ faculty, colors, heartbeat, sizes, grid }: {
       observer.disconnect()
       document.fonts.removeEventListener('loadingdone', fit)
     }
-  }, [faculty.name, place, facultySize, roomSize, grid])
+  }, [faculty.name, faculty.number, faculty.status, place, facultySize, roomSize, numberSize, grid])
 
   return <li ref={ticket} className={`ticket tv-ticket state-${faculty.status}`} style={{
     '--tv-faculty-scale': facultySize / 100,
     '--tv-room-scale': roomSize / 100,
     '--tv-number-scale': numberSize / 100,
+    '--tv-info-share': `${infoShare}%`,
+    '--tv-faculty-row': `${facultyWeight}fr`,
+    '--tv-room-row': `${1.12 * roomWeight}fr`,
   } as CSSProperties}>
     <QueueCard heartbeat={heartbeat}>
       <div className={`tv-info${place ? ' has-room' : ''}`}>
