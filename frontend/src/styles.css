@@ -532,7 +532,17 @@ dialog .queue-controls { margin-block: 12px; }
   .admin-side nav > :is(a, button) { white-space: normal; font-size: .875rem; padding: 6px 8px; line-height: 1.5; text-align: start; }
 }
 
+.tv-text-settings,
 .qr-settings { display: grid; gap: 12px; max-inline-size: 900px; margin-block-start: 24px; padding-block-start: 20px; border-block-start: 1px solid var(--rule); }
+.tv-text-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 236px), 1fr)); gap: 16px; }
+.tv-text-controls { display: grid; align-content: center; gap: 8px; }
+.tv-text-control { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; }
+.tv-text-control output { color: var(--secondary); font-variant-numeric: tabular-nums; }
+.tv-text-control input[type="range"] { grid-column: 1 / -1; inline-size: 100%; min-block-size: 28px; padding: 0; border: 0; accent-color: var(--accent); }
+.tv-text-preview { display: grid; align-content: center; justify-items: center; gap: 8px; margin: 0; padding: 12px; min-inline-size: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: #f7f6f3; }
+.tv-text-preview figcaption, .tv-text-note { color: var(--secondary); font-size: .875rem; }
+.tv-text-preview ul { inline-size: min(100%, 264px); margin: 0; padding: 0; list-style: none; }
+.tv-text-preview .tv-ticket { block-size: 144px; }
 .qr-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
 .qr-controls output { display: inline; }
 .qr-controls input[type="range"] { inline-size: 100%; padding: 0; border: 0; accent-color: var(--accent); }
@@ -540,6 +550,7 @@ dialog .queue-controls { margin-block: 12px; }
 .qr-preview.qr-center { justify-content: center; }
 .qr-preview.qr-left { justify-content: flex-end; }
 .qr-preview .public-qr { inline-size: var(--preview-qr); font-size: .6875rem; }
+.qr-preview .public-qr figcaption { white-space: normal; }
 select { min-block-size: 44px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: var(--radius); font: inherit; color: inherit; background: var(--surface); }
 
 .absence-summary { display: grid; align-content: center; gap: 4px; min-inline-size: 0; }

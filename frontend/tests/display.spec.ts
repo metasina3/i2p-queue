@@ -182,3 +182,104 @@ test('live display palette and attendance propagate with continuous pending-atte
     await Promise.all([admin.close(), staff.close(), second.close(), viewer.close(), recording?.close()])
   }
 })
+
+test('TV text sizes preview independently, apply live, and survive offline reload', async ({ browser, baseURL }, testInfo) => {
+  const headers = { Origin: new URL(baseURL!).origin }
+  const options = { baseURL, ignoreHTTPSErrors: testInfo.project.use.ignoreHTTPSErrors }
+  const manager = await browser.newContext(options)
+  const viewer = await browser.newContext({ ...options, viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' })
+  try {
+    expect((await manager.request.post('api/auth/admin/login', { headers, data: {
+      username: process.env.TEST_ADMIN_USERNAME ?? 'qa-admin',
+      password: process.env.TEST_ADMIN_PASSWORD ?? 'synthetic-only-admin',
+    } })).ok()).toBe(true)
+    const name = 'دانشکدهٔ نمونهٔ اندازهٔ متن'
+    const result = await manager.request.post('api/admin/faculties', { headers, data: {
+      name, presentation_room: 'اتاق ۲۱۲', position: 100, password: '642001',
+      expected_revision: 0, operation_id: crypto.randomUUID(),
+    } })
+    expect(result.ok()).toBe(true)
+    const faculty = await result.json()
+    expect((await manager.request.post(`api/admin/faculties/${faculty.faculty_id}/actions`, { headers, data: {
+      action: 'next', expected_revision: faculty.revision, operation_id: crypto.randomUUID(),
+    } })).ok()).toBe(true)
+
+    const panel = await manager.newPage()
+    const tv = await viewer.newPage()
+    await Promise.all([panel.goto('admin/display'), tv.goto('./')])
+    const form = panel.getByRole('form', { name: 'اندازهٔ متن کارت‌های تلویزیون' })
+    const card = tv.locator('.tv-ticket').filter({ has: tv.getByRole('heading', { name }) })
+    await expect(card).toHaveClass(/state-called/)
+    const facultySize = form.getByRole('slider', { name: 'نام دانشکده' })
+    const roomSize = form.getByRole('slider', { name: 'محل ارائه' })
+    const numberSize = form.getByRole('slider', { name: 'شمارهٔ نوبت' })
+    await expect(facultySize).toHaveValue('100')
+    await form.getByRole('button', { name: 'ذخیرهٔ اندازه‌ها' }).scrollIntoViewIfNeeded()
+    await tv.evaluate(() => document.fonts.ready)
+    const sizes = () => card.evaluate(element => ['h2', '.tv-room', '.number-field strong'].map(selector =>
+      Number.parseFloat(getComputedStyle(element.querySelector(selector)!).fontSize)))
+    const original = await sizes()
+    await facultySize.fill('70')
+    const preview = form.locator('.tv-ticket')
+    await expect(preview).toHaveCSS('--tv-faculty-scale', '0.7')
+    await expect(preview).toHaveCSS('--tv-room-scale', '1')
+    await expect(preview).toHaveCSS('--tv-number-scale', '1')
+    await roomSize.fill('80')
+    await numberSize.fill('75')
+    await expect(form.locator('output')).toHaveText(['۷۰٪', '۸۰٪', '۷۵٪'])
+    expect(await sizes()).toEqual(original)
+    await form.getByRole('button', { name: 'ذخیرهٔ اندازه‌ها' }).click()
+    await expect(form.getByText('اندازه‌ها روی تلویزیون اعمال شدند')).toBeVisible()
+    await expect.poll(async () => {
+      const current = await sizes()
+      return current.every((value, i) => value < original[i])
+    }).toBe(true)
+    await panel.reload()
+    await expect(facultySize).toHaveValue('70')
+    await expect(roomSize).toHaveValue('80')
+    await expect(numberSize).toHaveValue('75')
+    await capture(panel, 'admin-tv-text-sizes')
+    await panel.setViewportSize({ width: 390, height: 844 })
+    expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await expect(form.getByRole('slider')).toHaveCount(3)
+
+    // Block the socket only so the document can load from the server with the
+    // display state and sizes from its previous browser cache.
+    await tv.routeWebSocket('**/ws', () => {})
+    await tv.reload()
+    await expect(card.locator('.number-field strong')).toHaveText('۱')
+    await tv.evaluate(() => document.fonts.ready)
+    await expect.poll(async () => {
+      const current = await sizes()
+      return current.every((value, i) => value < original[i])
+    }).toBe(true)
+
+    const liveTV = await viewer.newPage()
+    await liveTV.goto('./')
+    await facultySize.fill('140')
+    await roomSize.fill('140')
+    await numberSize.fill('140')
+    await form.getByRole('button', { name: 'ذخیرهٔ اندازه‌ها' }).click()
+    const liveCard = liveTV.locator('.tv-ticket').filter({ has: liveTV.getByRole('heading', { name }) })
+    await expect(liveCard).toHaveCSS('--tv-number-scale', '1.4')
+    for (const viewport of [{ width: 1920, height: 1080 }, { width: 3840, height: 2160 }, { width: 390, height: 844 }]) {
+      await liveTV.setViewportSize(viewport)
+      await expect.poll(() => liveCard.evaluate(element => {
+        return ['h2', '.tv-room', '.number-field strong'].every(selector => {
+          const label = element.querySelector(selector)!
+          const slot = label.parentElement!.getBoundingClientRect()
+          const range = document.createRange()
+          range.selectNodeContents(label)
+          const text = label.tagName === 'STRONG' ? label.getBoundingClientRect() : range.getBoundingClientRect()
+          return text.left >= slot.left - 1 && text.right <= slot.right + 1 &&
+            text.top >= slot.top - 1 && text.bottom <= slot.bottom + 1
+        })
+      })).toBe(true)
+    }
+    await form.getByRole('button', { name: 'بازنشانی اندازه‌ها' }).click()
+    await form.getByRole('button', { name: 'ذخیرهٔ اندازه‌ها' }).click()
+    await expect(liveCard).toHaveCSS('--tv-number-scale', '1')
+  } finally {
+    await Promise.all([manager.close(), viewer.close()])
+  }
+})

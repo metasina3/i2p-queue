@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Radio, Signal } from 'lucide-react'
-import { roomText, url, type PublicFaculty } from './api'
+import { url, type PublicFaculty } from './api'
 import { useLive } from './live'
-import { NumberField, QueueCard } from './common'
-import { numberStyle, type StateColors } from './palette'
+import { numberStyle } from './palette'
 import { PublicQR } from './publicqr'
-import './tv.css'
+import { TVCard } from './tv-card'
 
 interface BoardSize {
   width: number
@@ -44,61 +43,12 @@ function fitGrid(count: number, { width, height, gap }: BoardSize) {
   } as CSSProperties
 }
 
-function fitLabel(label: HTMLElement | null) {
-  const slot = label?.parentElement
-  if (!label || !slot) return
-  label.style.removeProperty('font-size')
-  const ceiling = slot.getBoundingClientRect().height
-  const text = document.createRange()
-  text.selectNodeContents(label)
-  if (ceiling === 0 || text.getBoundingClientRect().height <= ceiling) return
-
-  // Fit the measured line breaks using the actual local font and label width.
-  let low = 1
-  let high = Number.parseFloat(getComputedStyle(label).fontSize)
-  for (let step = 0; step < 8; step++) {
-    const probe = (low + high) / 2
-    label.style.fontSize = `${probe}px`
-    if (text.getBoundingClientRect().height <= ceiling) low = probe
-    else high = probe
-  }
-  label.style.fontSize = `${Math.floor(low * 4) / 4}px`
-}
-
-function Ticket({ faculty, colors, heartbeat, size, count, fontsReady }: {
-  faculty: PublicFaculty
-  colors: StateColors
-  heartbeat: boolean
-  size: BoardSize | undefined
-  count: number
-  fontsReady: boolean
-}) {
-  const title = useRef<HTMLHeadingElement>(null)
-  const room = useRef<HTMLParagraphElement>(null)
-  const place = faculty.presentation_room && roomText(faculty.presentation_room)
-
-  useLayoutEffect(() => {
-    fitLabel(title.current)
-    fitLabel(room.current)
-  }, [faculty.name, place, size, count, fontsReady])
-
-  return <li className={`ticket state-${faculty.status}`}>
-    <QueueCard heartbeat={heartbeat}>
-      <div className={`tv-info${place ? ' has-room' : ''}`}>
-        <div className="tv-label"><h2 ref={title}><bdi>{faculty.name}</bdi></h2></div>
-        {place && <div className="tv-label room-line"><p className="tv-room" ref={room}><bdi>{place}</bdi></p></div>}
-      </div>
-      <NumberField faculty={faculty} colors={colors} />
-    </QueueCard>
-  </li>
-}
-
 export function TV() {
-  const { faculties, link, palette, received, qr } = useLive<PublicFaculty>()
+  const { faculties, link, palette, received, qr, tvText } = useLive<PublicFaculty>()
   const board = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<BoardSize>()
-  const [fontsReady, setFontsReady] = useState(false)
-  const grid = size && faculties.length > 0 ? fitGrid(faculties.length, size) : undefined
+  const count = faculties.length
+  const grid = useMemo(() => size && count > 0 ? fitGrid(count, size) : undefined, [count, size])
   const message = link === 'live' ? 'ارتباط برقرار است' : link === 'offline' ? 'اتصال قطع شده' : 'در حال اتصال'
 
   useLayoutEffect(() => {
@@ -116,10 +66,6 @@ export function TV() {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    void document.fonts.ready.then(() => setFontsReady(true))
-  }, [])
-
   return <main className={`tv qr-${qr.position}`} style={{ '--public-qr-size': `clamp(92px, ${qr.size / 10.8}vmin, ${qr.size * 2}px)` } as CSSProperties}>
     <header className="tv-header">
       <img className="tv-event-mark" alt="نشان جشنواره ایده تا محصول" src={url('branding/i2p.webp')} />
@@ -132,8 +78,8 @@ export function TV() {
     <div className="tv-board" ref={board}>
       {faculties.length > 0
         ? <ul className="tv-grid" style={grid}>
-          {faculties.map(faculty => <Ticket key={faculty.faculty_id} faculty={faculty} colors={palette}
-            heartbeat={link === 'live' && faculty.awaiting_attendance === true} size={size} count={faculties.length} fontsReady={fontsReady} />)}
+          {faculties.map(faculty => <TVCard key={faculty.faculty_id} faculty={faculty} colors={palette} sizes={tvText} grid={grid}
+            heartbeat={link === 'live' && faculty.awaiting_attendance === true} />)}
         </ul>
         : <p className="tv-empty">{received ? 'دانشکده فعالی برای نمایش وجود ندارد' : link === 'offline' ? 'وضعیت نوبت‌ها در دسترس نیست' : 'در حال دریافت وضعیت نوبت‌ها'}</p>}
     </div>
