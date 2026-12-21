@@ -75,7 +75,7 @@ ENV
     docker start "$proxy" >/dev/null
     docker exec "$proxy" nginx -t
   else
-    mkdir -p "$qa/npm/nginx/custom"
+    mkdir -p "$qa/npm/nginx/custom" "$qa/npm/letsencrypt"
     cat > "$qa/npm/nginx/custom/http_top.conf" <<CONF
 server {
     listen $http_port;
@@ -100,7 +100,9 @@ server {
 }
 CONF
     docker create --name "$proxy" --network "$network" -p "127.0.0.1:$tls_port:$tls_port" -p "127.0.0.1:$http_port:$http_port" \
-      -e DISABLE_IPV6=true --mount "type=bind,src=$qa/npm,dst=/data" jc21/nginx-proxy-manager:2.12.6 >/dev/null
+      -e DISABLE_IPV6=true -e IP_RANGES_FETCH_ENABLED=false \
+      --mount "type=bind,src=$qa/npm,dst=/data" --mount "type=bind,src=$qa/npm/letsencrypt,dst=/etc/letsencrypt" \
+      jc21/nginx-proxy-manager:2.12.6 >/dev/null
     mkdir -p "$qa/certs"
     cp "$qa/tls.crt" "$qa/tls.key" "$qa/certs/"
     docker cp "$qa/certs" "$proxy:/qa"
