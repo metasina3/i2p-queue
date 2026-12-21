@@ -102,7 +102,7 @@ sudo systemctl reload nginx
 
 ### گزارش‌های نوبت‌دهی
 
-در «نمای زنده نوبت‌ها» می‌توانید آخرین روز دارای سابقه را باز کنید یا تاریخ شمسی، بازه، دانشکده و وضعیت را فیلتر کنید. در «گزارش‌ها و خروجی» نوع گزارش، دوره و یک یا چند دانشکده را مشخص کنید. خروجی تصویر برای گزارش‌های چندصفحه‌ای به‌صورت ZIP حاوی PNGهای شماره‌گذاری‌شده می‌آید. گزارش‌های نوبت‌دهی در بخش جداگانه‌ای از خروجی رمزهای منشی قرار دارند. در صفحهٔ دانشکده‌ها، حذف به بایگانی منتقل می‌کند و سوابق در گزارش‌ها باقی می‌مانند.
+در «نمای زنده نوبت‌ها» می‌توانید آخرین روز دارای سابقه را باز کنید یا تاریخ شمسی، بازه، دانشکده و وضعیت را فیلتر کنید. در «گزارش‌ها و خروجی» نوع گزارش، دوره و یک یا چند دانشکده را مشخص کنید. Excel زمان‌ها را با تاریخ شمسی نمایش می‌دهد و مقدار عددی زمان را برای فیلتر و مرتب‌سازی حفظ می‌کند. فونت فایل Vazirmatn است و برنامهٔ صفحه‌گسترده برای نمایش دقیق آن باید فونت را روی دستگاه داشته باشد. خروجی تصویر برای گزارش‌های چندصفحه‌ای به‌صورت ZIP حاوی PNGهای شماره‌گذاری‌شده می‌آید. گزارش‌های نوبت‌دهی در بخش جداگانه‌ای از خروجی رمزهای منشی قرار دارند. در صفحهٔ دانشکده‌ها، حذف به بایگانی منتقل می‌کند و سوابق در گزارش‌ها باقی می‌مانند.
 
 
 ## ارتقا از v1.4.0 به v1.5.0
@@ -113,19 +113,27 @@ sudo systemctl reload nginx
 umask 077
 mkdir -p backups
 old_container=$(docker compose ps -aq queue)
-docker exec "$old_container" i2p-queue backup /data/pre-v1.5.db
-docker cp "$old_container:/data/pre-v1.5.db" backups/pre-v1.5.db
-chmod 600 backups/pre-v1.5.db
+backup_name="pre-v1.5-$(date -u +%Y%m%dT%H%M%SZ).db"
+test -n "$old_container" &&
+  docker exec "$old_container" i2p-queue backup "/data/$backup_name" &&
+  docker cp "$old_container:/data/$backup_name" "backups/$backup_name" &&
+  chmod 600 "backups/$backup_name"
 ```
 
-۲. فایل‌های بستهٔ جدید را در پوشهٔ نصب موجود قرار دهید. فایل قدیمی Compose را برای بازگشت نگه دارید. `.env` موجود، دامنه، مسیر و هر دو کلید `STAFF_LOOKUP_KEY` و `FACULTY_PASSWORD_ENCRYPTION_KEY` را حفظ کنید. مقدار `QUEUE_IMAGE` را از `.env.example` بستهٔ جدید به `.env` منتقل کنید. اگر پوشهٔ سفارشی دارید، همان را در `I2P_DATA_DIR` و آرگومان اسکریپت وارد کنید.
+۲. فایل‌های بستهٔ جدید را در پوشهٔ نصب موجود قرار دهید. فایل قدیمی Compose را برای بازگشت نگه دارید. `.env` موجود، دامنه، مسیر و هر دو کلید `STAFF_LOOKUP_KEY` و `FACULTY_PASSWORD_ENCRYPTION_KEY` را حفظ کنید. مقدار `QUEUE_IMAGE` را از `.env.example` بستهٔ جدید به `.env` منتقل کنید. پس از موفقیت پشتیبان‌گیری، بسته را جداگانه استخراج و فقط فایل‌های استقرار را به پوشهٔ فعلی کپی کنید. اگر پوشهٔ سفارشی دارید، همان را در `I2P_DATA_DIR` و آرگومان اسکریپت وارد کنید.
 
 ```sh
-docker compose pull
-new_image=$(docker compose config --images)
-bash deploy/migrate-data.sh "$new_image" ./data "$old_container"
-docker compose up -d --wait
-docker compose exec -T queue i2p-queue inspect-db /data/queue.db
+tar -xzf i2p-queue-deploy-v1.5.0.tar.gz
+cp -p compose.yaml backups/compose-v1.4.0.yaml
+cp i2p-queue-deploy-v1.5.0/compose.yaml ./compose.yaml
+cp i2p-queue-deploy-v1.5.0/deploy/{init-data,migrate-data,restore-data}.sh deploy/
+cp i2p-queue-deploy-v1.5.0/deploy/{Caddyfile,nginx.conf,i2p-queue-proxy.inc} deploy/
+# اکنون فقط QUEUE_IMAGE را در .env از بستهٔ جدید به‌روز کنید.
+new_image=$(docker compose config --images) &&
+  docker compose pull &&
+  bash deploy/migrate-data.sh "$new_image" ./data "$old_container" &&
+  docker compose up -d --wait &&
+  docker compose exec -T queue i2p-queue inspect-db /data/queue.db
 ```
 
 اسکریپت volume واقعی را از mount کانتینر مبدأ تشخیص می‌دهد، آن را متوقف می‌کند و از SQLite یک کپی سازگار با WAL می‌گیرد. قبل از تحویل، تعداد رکوردها، تاریخ‌های موجود، `integrity_check` و `foreign_key_check` تطبیق داده می‌شوند. اگر مقصد فایل داشته باشد، هر دو نسخه محفوظ می‌مانند و اسکریپت متوقف می‌شود. volume قبلی برای بازگشت نگه داشته می‌شود. `docker compose down -v` را در فرایند ارتقا اجرا نکنید.
@@ -146,7 +154,7 @@ docker compose exec -T queue i2p-queue inspect-db /data/queue.db
 
 ```sh
 docker run --rm --network none --user 0:0 \
-  --mount "type=bind,src=$PWD/backups/pre-v1.5.db,dst=/backup.db,readonly" \
+  --mount "type=bind,src=$PWD/backups/$backup_name,dst=/backup.db,readonly" \
   "$new_image" inspect-db /backup.db
 ```
 

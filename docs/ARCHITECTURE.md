@@ -17,7 +17,7 @@
 - «وارد شد» (`present`) و «حضور نیافت» (`absent`) فقط در حالت `called` مجازند. هر کدام وضعیت همان شماره را تغییر می‌دهد.
 - تلاش برای `next` با نسخهٔ فعلی در حالت `called` پاسخ 409 با کد `attendance_required` دارد. درخواست هم‌زمانی که نسخه‌اش قدیمی شده باشد پاسخ 409 با کد `stale_revision` دارد. بررسی نسخه، بررسی وضعیت و تغییر در یک تراکنش انجام می‌شوند.
 - «بازگشت به عقب» یک رخداد جبرانی می‌نویسد و شماره و حالت قبلی را با بررسی نسخه بازمی‌گرداند. بازگردانی ثبت حضور یا غیبت همان شماره را به `called` برمی‌گرداند. ثبت غیبت و بازگشت از آن در تاریخچه دو رخداد جداگانه‌اند.
-- «بازنشانی» مختص مدیر است: عدد ۰ و حالت idle، با تأیید صریح. بازنشانی خودکار روزانه نداریم. تاریخچه برای عیب‌یابی باقی می‌ماند.
+- «بازنشانی» مختص مدیر است: عدد ۰ و حالت idle، با تأیید صریح. در آغاز روز کاری تهران عدد جاری به حالت idle می‌رود. این تغییر رخداد Reset یا فراخوان ثبت نمی‌کند و تاریخچه باقی می‌ماند.
 - یک شماره همزمان برای هر دانشکده نمایش داده می‌شود. نمایش همزمان شماره فراخوان و شماره داخل جلسه در این نسخه نیست.
 
 ## ساختار مخزن
@@ -28,7 +28,7 @@ i2p-queue/
   frontend/           React + TypeScript (display, staff, admin)
   deploy/             Caddy/Nginx examples and image verification
   Dockerfile          multi-stage web, Go and runtime image
-  compose.yaml        deployment with persistent SQLite volume
+  compose.yaml        deployment with a bind-mounted SQLite directory
   docs/               operations, architecture, acceptance
   .github/workflows/  CI
 ```
@@ -47,7 +47,7 @@ i2p-queue/
 
 ## ذخیره‌سازی
 
-SQLite محلی روی volume پایدار در یک instance writable؛ هیچ سرویس PostgreSQL یا Redis لازم نیست.
+SQLite محلی در پوشهٔ پایدار میزبان با bind mount و یک instance قابل نوشتن؛ هیچ سرویس PostgreSQL یا Redis لازم نیست.
 
 - faculties: شناسه ثابت، نام، محل ارائه، ترتیب، فعال بودن، شماره فعلی، حالت، revision، call_revision، updated_at
 - faculty_credentials: رمز hashشده و نسخه رمز (برای ابطال نشست بعد از تغییر)
