@@ -284,6 +284,19 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         expect(Math.abs((lastCard.x + lastCard.right) / 2 - 195)).toBeLessThan(1)
         expect(lastCard.room!.bottom).toBeLessThanOrEqual(lastCard.field.y + 1)
         await capture(mobile, 'tv-board-11-mobile')
+        for (const viewport of [{ width: 1366, height: 768 }, { width: 768, height: 1024 }, { width: 320, height: 568 }]) {
+          await mobile.setViewportSize(viewport)
+          await expect.poll(() => mobile.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
+          if (viewport.width === 1366) {
+            await assertBoard(mobile, 11)
+            const qr = await mobile.locator('.public-qr').boundingBox()
+            const board = (await readBoard(mobile)).board
+            expect(qr?.y).toBeGreaterThanOrEqual(board.bottom)
+          } else {
+            await expect(mobile.getByRole('img', { name: 'رمزینهٔ صفحهٔ عمومی نوبت‌ها' })).toBeHidden()
+          }
+          await capture(mobile, `tv-11-${viewport.width}x${viewport.height}`)
+        }
         await mobile.close()
 
         await fullHD.setViewportSize({ width: 900, height: 1380 })
@@ -291,7 +304,7 @@ test('live TV fits every roster from 1 to 16 at Full HD and 4K', async ({ playwr
         await fullHD.setViewportSize(sizes[0])
         expect(await assertBoard(fullHD, 11)).toEqual([4, 4, 3])
       }
-      if ([1, 6, 10, 12, 16].includes(count)) await capture(fullHD, `tv-board-${count}-1080`)
+      if ([1, 4, 6, 8, 10, 12, 15, 16].includes(count)) await capture(fullHD, `tv-board-${count}-1080`)
       if (count === 16) await capture(ultraHD, 'tv-board-16-4k')
     }
 

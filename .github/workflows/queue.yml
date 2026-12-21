@@ -56,6 +56,7 @@ jobs:
           docker build --pull -t i2p-queue:ci .
           deploy/verify-image.sh i2p-queue:ci
           deploy/verify-proxies.sh i2p-queue:ci
+          deploy/verify-migration.sh i2p-queue:ci
 
       - name: Package tested branch image for local deployment
         if: github.event_name == 'push' && github.ref == 'refs/heads/codex/i2p-queue' && github.repository == 'metasina3/i2p-queue'
@@ -67,7 +68,7 @@ jobs:
           docker tag i2p-queue:ci "$image"
           docker save "$image" | gzip -1 > "$bundle/i2p-queue-linux-amd64.tar.gz"
           cp compose.yaml .env.example "$bundle/"
-          cp deploy/Caddyfile deploy/nginx.conf deploy/i2p-queue-proxy.inc "$bundle/deploy/"
+          cp deploy/Caddyfile deploy/nginx.conf deploy/i2p-queue-proxy.inc deploy/init-data.sh deploy/migrate-data.sh deploy/restore-data.sh "$bundle/deploy/"
           cp docs/OPERATIONS.md "$bundle/docs/"
           sed -i "s|^QUEUE_IMAGE=.*|QUEUE_IMAGE=$image|" "$bundle/.env.example"
           (cd "$bundle" && sha256sum i2p-queue-linux-amd64.tar.gz > SHA256SUMS)
@@ -173,7 +174,7 @@ jobs:
           bundle="$RUNNER_TEMP/i2p-queue-deploy-$RELEASE_VERSION"
           mkdir -p "$bundle/deploy" "$bundle/docs"
           cp compose.yaml .env.example "$bundle/"
-          cp deploy/Caddyfile deploy/nginx.conf deploy/i2p-queue-proxy.inc "$bundle/deploy/"
+          cp deploy/Caddyfile deploy/nginx.conf deploy/i2p-queue-proxy.inc deploy/init-data.sh deploy/migrate-data.sh deploy/restore-data.sh "$bundle/deploy/"
           cp docs/OPERATIONS.md "$bundle/docs/"
           image="ghcr.io/$GITHUB_REPOSITORY@$IMAGE_DIGEST"
           sed -i "s|^QUEUE_IMAGE=.*|QUEUE_IMAGE=$image|" "$bundle/.env.example"

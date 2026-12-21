@@ -50,6 +50,12 @@ var schemaV7 string
 //go:embed schema-v8.sql
 var schemaV8 string
 
+//go:embed schema-v9.sql
+var schemaV9 string
+
+//go:embed schema-v10.sql
+var schemaV10 string
+
 const (
 	sessionTTL = 12 * time.Hour
 	maxNumber  = 999999999
@@ -71,6 +77,7 @@ var (
 )
 
 type store struct {
+	now             func() time.Time
 	db              *sql.DB
 	key             []byte
 	kdf             chan struct{}
@@ -102,7 +109,7 @@ func openStore(ctx context.Context, c config) (*store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &store{db: db, key: c.staffKey, kdf: make(chan struct{}, 4), secrets: secrets, encryptionCheck: keyCheck.Sum(nil)}
+	s := &store{now: time.Now, db: db, key: c.staffKey, kdf: make(chan struct{}, 4), secrets: secrets, encryptionCheck: keyCheck.Sum(nil)}
 	if err := s.initialize(ctx); err != nil {
 		db.Close()
 		return nil, err
@@ -139,7 +146,7 @@ func (s *store) initialize(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO settings VALUES ('staff_key', ?)", keyCheck); err != nil {
 			return err
 		}
-	case 1, 2, 3, 4, 5, 6, 7, 8:
+	case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10:
 		var old []byte
 		if err := tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='staff_key'").Scan(&old); err != nil {
 			return err
@@ -193,6 +200,19 @@ func (s *store) initialize(ctx context.Context) error {
 	}
 	if version < 8 {
 		if _, err := tx.ExecContext(ctx, schemaV8); err != nil {
+			return err
+		}
+	}
+	if version < 9 {
+		if _, err := tx.ExecContext(ctx, schemaV9); err != nil {
+			return err
+		}
+		if err := seedQueueDays(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if version < 10 {
+		if _, err := tx.ExecContext(ctx, schemaV10); err != nil {
 			return err
 		}
 	}
@@ -410,17 +430,18 @@ type publicFaculty struct {
 
 type faculty struct {
 	publicFaculty
-	Active  bool `json:"active"`
-	CanUndo bool `json:"can_undo"`
+	Active     bool  `json:"active"`
+	CanUndo    bool  `json:"can_undo"`
+	ArchivedAt int64 `json:"archived_at,omitempty"`
 }
 
-const facultyFields = "id,name,presentation_room,position,number,status,revision,call_revision,active,can_undo"
+const facultyFields = "id,name,presentation_room,position,number,status,revision,call_revision,active,can_undo,COALESCE(archived_at,0)"
 
 type scanner interface{ Scan(...any) error }
 
 func readFaculty(row scanner) (faculty, error) {
 	var f faculty
-	err := row.Scan(&f.ID, &f.Name, &f.PresentationRoom, &f.Position, &f.Number, &f.Status, &f.Revision, &f.CallRevision, &f.Active, &f.CanUndo)
+	err := row.Scan(&f.ID, &f.Name, &f.PresentationRoom, &f.Position, &f.Number, &f.Status, &f.Revision, &f.CallRevision, &f.Active, &f.CanUndo, &f.ArchivedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errMissing
 	}
@@ -535,6 +556,11 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 	if (kind == "create" || kind == "password") && !validStaffPIN(m.Password) {
 		return f, false, errInvalid
 	}
+	now := s.now()
+	day := dayKey(now)
+	if err := rollQueueDay(ctx, tx, day); err != nil {
+		return f, false, err
+	}
 	if kind != "create" {
 		f, err = readFaculty(tx.QueryRowContext(ctx, "SELECT "+facultyFields+" FROM faculties WHERE id=?", id))
 		if err != nil {
@@ -544,7 +570,7 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 			return f, false, errConflict
 		}
 	}
-	now := time.Now().Unix()
+	stamp := now.Unix()
 	switch kind {
 	case "create", "edit":
 		name := strings.TrimSpace(m.Name)
@@ -565,16 +591,19 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 		} else if kind == "edit" {
 			active = f.Active
 		}
+		if kind == "edit" && f.ArchivedAt != 0 && active {
+			return f, false, errAction
+		}
 		if kind == "edit" && f.Active && !active && !m.Confirm {
 			return f, false, errAction
 		}
 		if kind == "create" {
-			err = tx.QueryRowContext(ctx, "INSERT INTO faculties(name,presentation_room,position,active,updated_at) VALUES(?,?,?,?,?) RETURNING id", name, room, m.Position, active, now).Scan(&id)
+			err = tx.QueryRowContext(ctx, "INSERT INTO faculties(name,presentation_room,position,active,updated_at,queue_day) VALUES(?,?,?,?,?,?) RETURNING id", name, room, m.Position, active, stamp, day).Scan(&id)
 			if err == nil {
 				err = s.setStaffCredential(ctx, tx, id, m.Password, verifier)
 			}
 		} else {
-			_, err = tx.ExecContext(ctx, "UPDATE faculties SET name=?,presentation_room=?,position=?,active=?,updated_at=?,revision=revision+1 WHERE id=?", name, room, m.Position, active, now, id)
+			_, err = tx.ExecContext(ctx, "UPDATE faculties SET name=?,presentation_room=?,position=?,active=?,updated_at=?,revision=revision+1 WHERE id=?", name, room, m.Position, active, stamp, id)
 			if err == nil && f.Active && !active {
 				err = invalidateFacultyAccess(ctx, tx, id)
 				if err == nil {
@@ -585,12 +614,34 @@ func (s *store) mutate(ctx context.Context, token, role, kind string, id int64, 
 	case "password":
 		err = s.setStaffCredential(ctx, tx, id, m.Password, verifier)
 		if err == nil {
-			_, err = tx.ExecContext(ctx, "UPDATE faculties SET updated_at=?,revision=revision+1 WHERE id=?", now, id)
+			_, err = tx.ExecContext(ctx, "UPDATE faculties SET updated_at=?,revision=revision+1 WHERE id=?", stamp, id)
 			if err == nil {
 				err = auditAccess(ctx, tx, p, "password_rotate", id, "")
 			}
 		}
+	case "archive", "restore":
+		if role != "admin" {
+			return f, false, errForbidden
+		}
+		archive := kind == "archive"
+		if !m.Confirm || archive == (f.ArchivedAt != 0) {
+			return f, false, errAction
+		}
+		var marker any
+		if archive {
+			marker = stamp
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE faculties SET archived_at=?,active=?,updated_at=?,revision=revision+1 WHERE id=?", marker, !archive, stamp, id)
+		if err == nil && archive {
+			err = invalidateFacultyAccess(ctx, tx, id)
+		}
+		if err == nil {
+			err = auditAccess(ctx, tx, p, "faculty_"+kind, id, "")
+		}
 	case "action":
+		if f.ArchivedAt != 0 {
+			return f, false, errAction
+		}
 		err = applyQueueAction(ctx, tx, f, actor, p, m, now)
 	default:
 		return f, false, errInvalid
@@ -632,7 +683,7 @@ func (s *store) setStaffCredential(ctx context.Context, tx *sql.Tx, id int64, pa
 	return invalidateFacultyAccess(ctx, tx, id)
 }
 
-func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor string, p principal, m mutation, now int64) error {
+func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor string, p principal, m mutation, now time.Time) error {
 	number, status, canUndo := f.Number, f.Status, true
 	callRevision := f.CallRevision
 	switch m.Action {
@@ -674,10 +725,11 @@ func applyQueueAction(ctx context.Context, tx *sql.Tx, f faculty, actor string, 
 	default:
 		return errInvalid
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE faculties SET number=?,status=?,can_undo=?,revision=revision+1,call_revision=?,updated_at=? WHERE id=?", number, status, canUndo, callRevision, now, f.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE faculties SET number=?,status=?,can_undo=?,revision=revision+1,call_revision=?,updated_at=? WHERE id=?", number, status, canUndo, callRevision, now.Unix(), f.ID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO queue_events(faculty_id,faculty_name,actor,actor_session,operation_id,action,before_number,before_status,after_number,after_status,revision,created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, f.ID, f.Name, actor, p.SessionID, m.OperationID, m.Action, f.Number, f.Status, number, status, f.Revision+1, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO queue_events(faculty_id,faculty_name,actor,actor_session,operation_id,action,before_number,before_status,after_number,after_status,revision,created_at,queue_day,presentation_room)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, f.ID, f.Name, actor, p.SessionID, m.OperationID, m.Action, f.Number, f.Status, number,
+		status, f.Revision+1, now.Unix(), dayKey(now), f.PresentationRoom)
 	return err
 }

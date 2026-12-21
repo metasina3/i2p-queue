@@ -152,3 +152,22 @@
 - Schema 7 extends the append-only queue history with the acting session reference and the faculty name at the time of each action. Prior history remains available, and the operations guide includes a query for all recorded absences.
 - The local deployment image built successfully. The branch CI run packages its tested Linux amd64 image and Compose configuration as a downloadable artifact.
 - Go vet and race tests passed. Chromium verified the public board at 1080p and 4K and the staff attendance flow over Caddy and Nginx. A same-volume schema 6 upgrade to schema 7 and SQLite backup verified existing history and the new absence audit.
+
+## 19. v1.5.0 workday, ledger and deployment
+
+- Started from `main` at `9953bd7` (v1.4.0). Go vet and fresh race tests passed for the new workday, archive, reporting, QR and diagnostics code. TypeScript production build passed.
+- v1.4.0 stored queue events without a day-scoped counter. Its date navigation requested a one-day range without exposing actual dates present in the database. Its TV retained a 24-hour snapshot independent of the business day. This revision splits current state from history, exposes Tehran dates with actual calls, and distinguishes a disconnected screen from an empty date. Whether the reported server still has its original events requires the new read-only inspection on that server.
+- Bind-mount initialization and migration now reject an empty or ambiguous destination during upgrade. Local image and release QA are in progress.
+- The real v1.4.0 container migrated from its named volume to a bind-mounted directory with the two audit events, a room, the six-digit staff credential and both original runtime keys intact. The verifier validated the result and rejected a second copy into the populated destination.
+- Browser checks found that the QR canvas library writes the pixel dimensions as inline CSS. The public rendering keeps those dimensions for image resolution and uses the configured CSS width for placement and display.
+- Restored the established 1080p room-text thresholds while reserving a separate QR footer. The full Chromium roster sweep and the nine-digit/80-character stress case passed. Browser tests also decoded the public QR, verified live settings and offline Tehran midnight, and downloaded all report formats. The screenshots in QA use the verified browser captures.
+- Verified live QR changes and Tehran-midnight cache handling through the Nginx Proxy Manager 2.12.6 image over HTTPS/WSS. The isolated fixture mounts its own `/data` and `/etc/letsencrypt`. The expanded TV roster and archival access test fixtures use stable faculty IDs to avoid selecting an earlier synthetic faculty with the same name.
+- Owner requested a pause at this checkpoint. The final source, evidence, and release continuation are recorded in [the v1.5.0 handoff](HANDOFF-V1.5.md). PR #2 is still open, and the final GitHub acceptance and v1.5.0 publication remain pending.
+
+## 20. v1.5.0 release verification
+
+- Resumed PR #2 at `bbaba116` and preserved the feature branch history. The handoff head passed both [PR acceptance](https://github.com/metasina3/i2p-queue/actions/runs/50791508583) and [branch acceptance](https://github.com/metasina3/i2p-queue/actions/runs/50791499322), including Caddy, Nginx and Nginx Proxy Manager.
+- Added the official marks, report period, RTL print layout and repeating headers to XLSX. Native date/time values display with their Persian calendar dates. The workbook test reads the exported file back and verifies the logos, date formatting, cell values and print layout.
+- Extended the authentic v1.4.0 migration fixture to cover a current day and two historical days separated by a gap. The fixture verifies the migrated audit rows, the selectable dates and old attendance, plus ticket 1 for the first new call of the historical faculty.
+- Added a WebSocket test covering an online Tehran rollover in all three scopes and immediate staff socket revocation on archive. The browser acceptance covers offline rollover independently.
+- Continue with PR acceptance on the final head, merge to `main`, then dispatch `queue.yml` for `v1.5.0`. Verify the public image and GitHub Release from that workflow.

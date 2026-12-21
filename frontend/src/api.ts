@@ -17,6 +17,7 @@ export interface PublicFaculty {
 export interface Faculty extends PublicFaculty {
   active: boolean
   can_undo: boolean
+  archived_at?: number
 }
 
 export interface AdminFaculty extends Faculty {
@@ -24,9 +25,13 @@ export interface AdminFaculty extends Faculty {
   password_available: boolean
   invite_expires_at: number
   recent_attendance: { number: number, status: Status }[]
+  absences: { id: number, number: number }[]
 }
 
 export interface TimelineTicket {
+  day: string
+  faculty_name?: string
+  presentation_room?: string
   id: number
   faculty_id: number
   number: number

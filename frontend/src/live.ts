@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorMessage, type Faculty, type PublicFaculty, type Role } from './api'
+import { todayKey } from './dates'
+import { defaultQR, validQR, type QRLayout } from './publicqr'
 import { defaultColors, validPalette, type Palette } from './palette'
 
 type Link = 'connecting' | 'live' | 'offline'
@@ -12,9 +14,11 @@ function readCache(key: string) {
   try {
     const raw = localStorage.getItem(key)
     if (!raw || raw.length > 48_000) return
-    const { saved, faculties, palette } = JSON.parse(raw)
+    const { saved, day, faculties, palette, qr } = JSON.parse(raw)
     if (Date.now() - saved < 24 * 60 * 60_000 && Array.isArray(faculties)) {
-      return { faculties: forPublicDisplay(faculties), palette: validPalette(palette) ? palette : undefined }
+      // Older versions cached a cumulative queue without a reliable workday.
+      if (typeof day !== 'string') return
+      return { day, faculties: forPublicDisplay(faculties), palette: validPalette(palette) ? palette : undefined, qr: validQR(qr) ? qr : undefined }
     }
   } catch { /* The display works with storage disabled. */ }
 }
@@ -24,10 +28,23 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
   const [cached] = useState(() => scope ? undefined : readCache(cacheKey))
   const [faculties, setFaculties] = useState<T[]>(cached?.faculties ?? [])
   const [palette, setPalette] = useState<Palette>(cached?.palette ?? { ...defaultColors, revision: 1 })
+  const [qr, setQR] = useState<QRLayout>(cached?.qr ?? defaultQR)
+  const [localDay, setLocalDay] = useState(todayKey)
+  const [snapshotDay, setSnapshotDay] = useState(cached?.day ?? localDay)
   const [link, setLink] = useState<Link>('connecting')
   const [received, setReceived] = useState(false)
   const expired = useRef(onExpired)
   expired.current = onExpired
+
+  useEffect(() => {
+    const refresh = () => setLocalDay(todayKey())
+    const interval = window.setInterval(refresh, 1000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 
   useEffect(() => {
     let disposed = false
@@ -53,16 +70,21 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
 
       active.onmessage = event => {
         if (disposed || socket !== active) return
-        const packet = JSON.parse(event.data) as { type: string, faculties: T[], palette?: unknown }
+        const packet = JSON.parse(event.data) as { type: string, faculties: T[], day?: string, palette?: unknown, qr?: unknown }
         if (packet.type !== 'snapshot' || !Array.isArray(packet.faculties)) return
         const faculties = scope ? packet.faculties : forPublicDisplay(packet.faculties)
         clearTimeout(watchdog)
         watchdog = setTimeout(() => active.close(), 24_000)
+        const day = packet.day ?? todayKey()
+        setSnapshotDay(day)
+        setLocalDay(todayKey())
+        const updatedQR = validQR(packet.qr) ? packet.qr : undefined
+        if (updatedQR) setQR(updatedQR)
         const updatedPalette = validPalette(packet.palette) ? packet.palette : undefined
         if (updatedPalette) setPalette(updatedPalette)
         if (!scope) {
           try {
-            const raw = JSON.stringify({ saved: Date.now(), faculties, palette: updatedPalette })
+            const raw = JSON.stringify({ saved: Date.now(), day, faculties, palette: updatedPalette, qr: updatedQR })
             if (raw.length <= 48_000) localStorage.setItem(cacheKey, raw)
             else localStorage.removeItem(cacheKey)
           } catch { /* A live snapshot is independent of the cache. */ }
@@ -117,7 +139,11 @@ export function useLive<T extends PublicFaculty>(scope?: Role, onExpired?: () =>
     }
   }, [scope, cacheKey])
 
-  return { faculties, link, palette, received }
+  const previousDay = snapshotDay < localDay
+  const visible = previousDay ? faculties.map(f => ({
+    ...f, number: 0, status: 'idle' as const, awaiting_attendance: false, can_undo: false, absences: [],
+  })) : faculties
+  return { faculties: visible, link: previousDay && link === 'live' ? 'connecting' as const : link, palette, qr, received, day: previousDay ? localDay : snapshotDay }
 }
 
 interface Command {

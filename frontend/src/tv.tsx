@@ -4,6 +4,7 @@ import { roomText, url, type PublicFaculty } from './api'
 import { useLive } from './live'
 import { NumberField, QueueCard } from './common'
 import { numberStyle, type StateColors } from './palette'
+import { PublicQR } from './publicqr'
 import './tv.css'
 
 interface BoardSize {
@@ -93,7 +94,7 @@ function Ticket({ faculty, colors, heartbeat, size, count, fontsReady }: {
 }
 
 export function TV() {
-  const { faculties, link, palette, received } = useLive<PublicFaculty>()
+  const { faculties, link, palette, received, qr } = useLive<PublicFaculty>()
   const board = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<BoardSize>()
   const [fontsReady, setFontsReady] = useState(false)
@@ -119,7 +120,7 @@ export function TV() {
     void document.fonts.ready.then(() => setFontsReady(true))
   }, [])
 
-  return <main className="tv">
+  return <main className={`tv qr-${qr.position}`} style={{ '--public-qr-size': `clamp(92px, ${qr.size / 10.8}vmin, ${qr.size * 2}px)` } as CSSProperties}>
     <header className="tv-header">
       <img className="tv-event-mark" alt="نشان جشنواره ایده تا محصول" src={url('branding/i2p.webp')} />
       <h1>ایده تا محصول دانشگاه ارومیه</h1>
@@ -136,6 +137,7 @@ export function TV() {
         </ul>
         : <p className="tv-empty">{received ? 'دانشکده فعالی برای نمایش وجود ندارد' : link === 'offline' ? 'وضعیت نوبت‌ها در دسترس نیست' : 'در حال دریافت وضعیت نوبت‌ها'}</p>}
     </div>
+    <PublicQR />
     <div className="tv-legend" aria-label="راهنمای وضعیت نوبت">
       {(['called', 'presenting'] as const).map(state =>
         <span key={state} style={numberStyle(palette[state])} dir="rtl">

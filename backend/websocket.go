@@ -163,6 +163,8 @@ func (a *server) touchSession(ctx context.Context, id string) error {
 }
 
 type liveSnapshot struct {
+	QR        qrLayout       `json:"qr"`
+	Day       string         `json:"day"`
 	Type      string         `json:"type"`
 	Faculties any            `json:"faculties"`
 	Palette   displayPalette `json:"palette"`
@@ -174,10 +176,18 @@ func (a *server) snapshot(ctx context.Context, token, role string) (liveSnapshot
 		return liveSnapshot{}, err
 	}
 	defer tx.Rollback()
-	state, err := a.state(ctx, tx, token, role)
+	day := dayKey(a.store.now())
+	state, err := a.state(ctx, tx, token, role, day)
 	if err != nil {
 		return liveSnapshot{}, err
 	}
 	palette, err := readPalette(ctx, tx)
-	return liveSnapshot{"snapshot", state, palette}, err
+	if err != nil {
+		return liveSnapshot{}, err
+	}
+	qr, err := readQR(ctx, tx)
+	if err != nil {
+		return liveSnapshot{}, err
+	}
+	return liveSnapshot{QR: qr, Day: day, Type: "snapshot", Faculties: state, Palette: palette}, tx.Commit()
 }

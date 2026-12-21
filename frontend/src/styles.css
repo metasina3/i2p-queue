@@ -531,3 +531,31 @@ dialog .queue-controls { margin-block: 12px; }
   .admin-side nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-side nav > :is(a, button) { white-space: normal; font-size: .875rem; padding: 6px 8px; line-height: 1.5; text-align: start; }
 }
+
+.qr-settings { display: grid; gap: 12px; max-inline-size: 900px; margin-block-start: 24px; padding-block-start: 20px; border-block-start: 1px solid var(--rule); }
+.qr-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.qr-controls output { display: inline; }
+.qr-controls input[type="range"] { inline-size: 100%; padding: 0; border: 0; accent-color: var(--accent); }
+.qr-preview { border: 1px solid var(--rule); border-radius: var(--radius); min-block-size: 124px; padding: 12px; display: flex; align-items: flex-end; background: #f7f6f3; }
+.qr-preview.qr-center { justify-content: center; }
+.qr-preview.qr-left { justify-content: flex-end; }
+.qr-preview .public-qr { inline-size: var(--preview-qr); font-size: .6875rem; }
+select { min-block-size: 44px; padding: 4px 8px; border: 1px solid var(--rule); border-radius: var(--radius); font: inherit; color: inherit; background: var(--surface); }
+
+.absence-summary { display: grid; align-content: center; gap: 4px; min-inline-size: 0; }
+.absence-numbers { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.absence-numbers li { min-inline-size: 30px; text-align: center; padding-inline: 5px; background: var(--number-field); color: var(--number-ink); border-radius: 4px; }
+.absence-summary .quiet { justify-self: start; padding-inline: 0; }
+.faculty-row .row-actions { display: flex; flex-wrap: wrap; column-gap: 4px; row-gap: 4px; }
+
+.history-filters, .history-dates { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-block: 12px; }
+.history-filters > *, .history-dates > * { min-inline-size: 0; max-inline-size: 100%; }
+.history-dates label { max-inline-size: 180px; }
+.history-dates input { min-block-size: 44px; }
+.report-panel { max-inline-size: 780px; display: grid; gap: 16px; }
+.report-faculties { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 6px 12px; max-block-size: 200px; overflow: auto; padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius); }
+
+.timeline-actions { margin-block-start: 4px; font-size: .75rem; }
+.timeline-actions summary { cursor: pointer; }
+.timeline-actions .row-actions { display: grid; width: auto; margin-block-start: 4px; gap: 4px; }
+.timeline-actions button { min-block-size: 32px; padding: 2px 6px; justify-content: start; font-size: .75rem; white-space: normal; }

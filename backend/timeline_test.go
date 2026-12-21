@@ -23,6 +23,10 @@ func TestTimelineEffectiveHistoryAndLocalDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.now = func() time.Time { return day.Add(time.Hour) }
+	if _, err := s.db.ExecContext(ctx, "UPDATE faculties SET queue_day=? WHERE id=?", dayKey(s.now()), f.ID); err != nil {
+		t.Fatal(err)
+	}
 	path := "/api/admin/timeline?day=2026-12-19"
 	expectStatus(t, request(a, "GET", path, "", "", a.origin), 401)
 	expectStatus(t, request(a, "GET", path, staff, "", a.origin), 403)
@@ -36,7 +40,7 @@ func TestTimelineEffectiveHistoryAndLocalDay(t *testing.T) {
 			t.Fatalf("%s: %v, %v", action, changed, err)
 		}
 		f = updated
-		if _, err := s.db.ExecContext(ctx, "UPDATE queue_events SET created_at=? WHERE faculty_id=? AND revision=?", when.Unix(), f.ID, f.Revision); err != nil {
+		if _, err := s.db.ExecContext(ctx, "UPDATE queue_events SET created_at=?, queue_day=NULL WHERE faculty_id=? AND revision=?", when.Unix(), f.ID, f.Revision); err != nil {
 			t.Fatal(err)
 		}
 	}
