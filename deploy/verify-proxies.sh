@@ -11,6 +11,10 @@ proxy="$network-proxy"
 cleanup() {
   docker rm -fv "$proxy" "$queue" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
+  if [[ -d "$qa/npm" ]]; then
+    docker run --rm --network none --user 0:0 --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER \
+      --mount "type=bind,src=$qa,dst=/qa" --entrypoint sh "$image" -ec 'rm -rf /qa/npm' >/dev/null 2>&1 || true
+  fi
   rm -rf -- "$qa"
 }
 trap cleanup EXIT
@@ -29,7 +33,7 @@ expect_redirect() {
   fi
 }
 
-for scenario in 'caddy /queue 3441 3081' 'nginx /festival/rooms 3442 3082'; do
+for scenario in 'caddy /queue 3441 3081' 'nginx /festival/rooms 3442 3082' 'npm /queue 3443 3083'; do
   read -r kind base tls_port http_port <<< "$scenario"
   origin="https://127.0.0.1:$tls_port"
   envfile="$qa/queue.env"
@@ -59,7 +63,7 @@ ENV
     docker cp "$qa" "$proxy:/qa"
     docker start "$proxy" >/dev/null
     docker exec "$proxy" caddy validate --config /qa/Caddyfile --adapter caddyfile
-  else
+  elif [[ "$kind" == nginx ]]; then
     sed -e "s|listen 80;|listen $http_port;|g" -e "s|listen 443 ssl;|listen $tls_port ssl;|g" \
       -e "s|127.0.0.1:8080|$queue:8190|" -e 's|server_name rooms.example.org;|server_name 127.0.0.1;|g' \
       -e 's|/etc/letsencrypt/live/[^/]*/fullchain.pem|/qa/tls.crt|g' -e 's|/etc/letsencrypt/live/[^/]*/privkey.pem|/qa/tls.key|g' \
@@ -70,8 +74,39 @@ ENV
     docker cp "$repo/deploy/i2p-queue-proxy.inc" "$proxy:/etc/nginx/i2p-queue-proxy.inc"
     docker start "$proxy" >/dev/null
     docker exec "$proxy" nginx -t
+  else
+    mkdir -p "$qa/npm/nginx/custom"
+    cat > "$qa/npm/nginx/custom/http_top.conf" <<CONF
+server {
+    listen $http_port;
+    server_name 127.0.0.1;
+    return 308 $origin\$request_uri;
+}
+server {
+    listen $tls_port ssl;
+    server_name 127.0.0.1;
+    ssl_certificate /qa/tls.crt;
+    ssl_certificate_key /qa/tls.key;
+    location = $base { return 308 $origin$base/; }
+    location ^~ $base/ {
+        set \$forward_scheme http;
+        set \$server "$queue";
+        set \$port 8190;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        include /etc/nginx/conf.d/include/proxy.conf;
+    }
+}
+CONF
+    docker create --name "$proxy" --network "$network" -p "127.0.0.1:$tls_port:$tls_port" -p "127.0.0.1:$http_port:$http_port" \
+      -e DISABLE_IPV6=true --mount "type=bind,src=$qa/npm,dst=/data" jc21/nginx-proxy-manager:2.12.6 >/dev/null
+    mkdir -p "$qa/certs"
+    cp "$qa/tls.crt" "$qa/tls.key" "$qa/certs/"
+    docker cp "$qa/certs" "$proxy:/qa"
+    docker start "$proxy" >/dev/null
   fi
-  if ! curl -fsS --cacert "$qa/tls.crt" --retry 8 --retry-all-errors --retry-delay 1 -o /dev/null "$origin$base/healthz"; then
+  if ! curl -fsS --cacert "$qa/tls.crt" --retry 25 --retry-all-errors --retry-delay 1 -o /dev/null "$origin$base/healthz"; then
     docker logs "$proxy" >&2
     exit 1
   fi
@@ -88,7 +123,7 @@ ENV
   # Let Docker bridge/veth changes settle before Chromium subscribes to netlink.
   # Otherwise Linux Chromium can cancel arbitrary requests with ERR_NETWORK_CHANGED.
   sleep 4
-  for suite in queue access display; do
+  for suite in queue access display public-layout; do
     suite_dir="$qa/playwright-$kind-$suite"
     if ! NODE_EXTRA_CA_CERTS="$qa/tls.crt" TEST_ORIGIN="$origin" TEST_BASE="$base" TEST_TLS_SPKI="$fingerprint" npm --prefix "$repo/frontend" test -- "$suite.spec.ts" --output "$suite_dir"; then
       printf '\nProxy acceptance failed: %s (%s)\n' "$kind" "$suite" >&2

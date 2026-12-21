@@ -16,8 +16,9 @@ function readCache(key: string) {
     if (!raw || raw.length > 48_000) return
     const { saved, day, faculties, palette, qr } = JSON.parse(raw)
     if (Date.now() - saved < 24 * 60 * 60_000 && Array.isArray(faculties)) {
-      const cachedDay = typeof day === 'string' ? day : todayKey(new Date(saved))
-      return { day: cachedDay, faculties: forPublicDisplay(faculties), palette: validPalette(palette) ? palette : undefined, qr: validQR(qr) ? qr : undefined }
+      // Older versions cached a cumulative queue without a reliable workday.
+      if (typeof day !== 'string') return
+      return { day, faculties: forPublicDisplay(faculties), palette: validPalette(palette) ? palette : undefined, qr: validQR(qr) ? qr : undefined }
     }
   } catch { /* The display works with storage disabled. */ }
 }

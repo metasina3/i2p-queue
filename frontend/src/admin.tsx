@@ -82,6 +82,21 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       data: { action: operation, confirm, expected_revision: faculty.revision },
     })
   }
+  function facultyActions(f: AdminFaculty) {
+    return <div className="row-actions">
+      <button disabled={blocked || !!f.archived_at} onClick={() => setEditor({ kind: 'queue', faculty: f })}>نوبت</button>
+      <button disabled={blocked} onClick={() => setEditor({ kind: 'edit', faculty: f })}>ویرایش</button>
+      <button disabled={blocked} onClick={() => setEditor({ kind: 'access', faculty: f })}>دسترسی</button>
+      <button className="qr-shortcut" title="نمایش QR Code" aria-label="نمایش QR Code" disabled={blocked || !f.active}
+        onClick={() => setEditor({ kind: 'qr', faculty: f })}><QrCode aria-hidden="true" /></button>
+      <button onClick={() => { setFocusedFaculty(f.faculty_id); setSection('timeline') }}>تاریخچه</button>
+      <button onClick={() => { setFocusedFaculty(f.faculty_id); setSection('reports') }}>گزارش</button>
+      <button className={f.archived_at ? undefined : 'danger'} disabled={blocked}
+        onClick={() => setEditor({ kind: f.archived_at ? 'restore' : 'archive', faculty: f })}>
+        {f.archived_at ? 'بازیابی' : 'حذف'}
+      </button>
+    </div>
+  }
   return <>
     <Header logout={logout} />
     <div className="admin">
@@ -112,7 +127,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
         <header className="page-title">
           <h1>{display ? 'تنظیمات نمایش' : section === 'faculties' ? 'دانشکده‌ها' : section === 'timeline' ? 'نمای زنده نوبت‌ها' : section === 'reports' ? 'گزارش‌ها و خروجی' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
         </header>
-        {display ? <><DisplaySettings palette={live.palette} online={online} expired={expired} /><QRSettings layout={live.qr} online={online} /></> : section === 'timeline' ? <QueueTimeline faculties={live.faculties} colors={live.palette} online={online} received={live.received}
+        {display ? <><DisplaySettings palette={live.palette} online={online} expired={expired} /><QRSettings layout={live.qr} online={online} /></> : section === 'timeline' ? <QueueTimeline key={focusedFaculty} facultyActions={facultyActions} faculties={live.faculties} colors={live.palette} online={online} received={live.received}
           revision={historyVersion} today={live.day} initialFaculty={focusedFaculty} expired={expired} /> : section === 'reports'
           ? <Reports faculties={live.faculties} today={live.day} initialFaculty={focusedFaculty} online={online} /> : section === 'faculties' ? <>
           <div className="list-toolbar">
@@ -135,19 +150,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
                   </div><small>{f.archived_at ? 'بایگانی‌شده' : f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست · ترتیب {fa(f.position)}</small>
                 </div>
                 <Absences faculty={f} colors={live.palette} />
-                <div className="row-actions">
-                  <button disabled={blocked || !!f.archived_at} onClick={() => setEditor({ kind: 'queue', faculty: f })}>نوبت</button>
-                  <button disabled={blocked} onClick={() => setEditor({ kind: 'edit', faculty: f })}>ویرایش</button>
-                  <button disabled={blocked} onClick={() => setEditor({ kind: 'access', faculty: f })}>دسترسی</button>
-                  <button className="qr-shortcut" title="نمایش QR Code" aria-label="نمایش QR Code" disabled={blocked || !f.active}
-                    onClick={() => setEditor({ kind: 'qr', faculty: f })}><QrCode aria-hidden="true" /></button>
-                  <button onClick={() => { setFocusedFaculty(f.faculty_id); setSection('timeline') }}>تاریخچه</button>
-                  <button onClick={() => { setFocusedFaculty(f.faculty_id); setSection('reports') }}>گزارش</button>
-                  <button className={f.archived_at ? undefined : 'danger'} disabled={blocked}
-                    onClick={() => setEditor({ kind: f.archived_at ? 'restore' : 'archive', faculty: f })}>
-                    {f.archived_at ? 'بازیابی' : 'حذف'}
-                  </button>
-                </div>
+                {facultyActions(f)}
               </li>)}
             </ul>
           </div>}

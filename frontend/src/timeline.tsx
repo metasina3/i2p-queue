@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errorMessage, fa, roomText, type AdminFaculty, type Status, type TimelineTicket } from './api'
 import { clock, dayInstant, dayTitle, shiftDay, showDay } from './dates'
 import { PersianDates } from './history-filters'
@@ -25,8 +25,8 @@ function TimelineCard({ ticket, colors, newRound }: { ticket: TimelineTicket, co
   </li>
 }
 
-export function QueueTimeline({ faculties, colors, online, received, revision, today, initialFaculty, expired }: {
-  faculties: AdminFaculty[], colors: StateColors, online: boolean, received: boolean, revision: string, today: string, initialFaculty?: number, expired: () => void
+export function QueueTimeline({ faculties, colors, online, received, revision, today, initialFaculty, facultyActions, expired }: {
+  faculties: AdminFaculty[], colors: StateColors, online: boolean, received: boolean, revision: string, today: string, initialFaculty?: number, facultyActions: (faculty: AdminFaculty) => ReactNode, expired: () => void
 }) {
   const [selected, setSelected] = useState<string>()
   const day = selected ?? today
@@ -144,6 +144,7 @@ export function QueueTimeline({ faculties, colors, online, received, revision, t
                 <strong><bdi>{f.name}</bdi></strong>
                 {f.presentation_room && <small><bdi>{roomText(f.presentation_room)}</bdi></small>}
                 {!f.active && <small className="timeline-inactive">{f.archived_at ? 'بایگانی‌شده' : 'غیرفعال'}</small>}
+                <details className="timeline-actions"><summary>مدیریت دانشکده</summary>{facultyActions(f)}</details>
               </th>
               <td>
                 {row.length > 0 ? <ul className="timeline-track" aria-label={'نوبت‌های ' + f.name}>{row.map((ticket, index) =>

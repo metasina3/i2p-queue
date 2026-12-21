@@ -18,7 +18,11 @@ export function PublicQR({ preview = false }: { preview?: boolean }) {
   const target = document.querySelector<HTMLMetaElement>('meta[name="queue-public-url"]')?.content
   useEffect(() => {
     const element = canvas.current
-    if (target && element) void QRCode.toCanvas(element, target, { width: 720, margin: 4, errorCorrectionLevel: 'M' }).catch(() => undefined)
+    if (!target || !element) return
+    void QRCode.toCanvas(element, target, { width: 720, margin: 4, errorCorrectionLevel: 'M' }).then(() => {
+      element.style.removeProperty('width')
+      element.style.removeProperty('height')
+    }).catch(() => undefined)
   }, [target])
   if (!target) return null
   return <figure className="public-qr">

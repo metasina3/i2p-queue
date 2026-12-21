@@ -554,3 +554,8 @@ select { min-block-size: 44px; padding: 4px 8px; border: 1px solid var(--rule); 
 .history-dates input { min-block-size: 44px; }
 .report-panel { max-inline-size: 780px; display: grid; gap: 16px; }
 .report-faculties { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 6px 12px; max-block-size: 200px; overflow: auto; padding: 8px; border: 1px solid var(--rule); border-radius: var(--radius); }
+
+.timeline-actions { margin-block-start: 4px; font-size: .75rem; }
+.timeline-actions summary { cursor: pointer; }
+.timeline-actions .row-actions { display: grid; width: auto; margin-block-start: 4px; gap: 4px; }
+.timeline-actions button { min-block-size: 32px; padding: 2px 6px; justify-content: start; font-size: .75rem; white-space: normal; }

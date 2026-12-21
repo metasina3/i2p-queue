@@ -450,6 +450,7 @@ func (a *server) report(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(85 * time.Second))
 	var output bytes.Buffer
 	contentType := "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	switch format {

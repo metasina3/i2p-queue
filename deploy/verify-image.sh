@@ -79,6 +79,10 @@ PY
     npm --prefix "$repo/frontend" test -- display.spec.ts --output "$qa/display-$label"
   TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_RELEASE_SHOTS="${TEST_RELEASE_SHOTS:-}" \
     npm --prefix "$repo/frontend" test -- public-layout.spec.ts --output "$qa/qr-$label"
+  if [[ "$label" == default ]]; then
+    TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_RELEASE_SHOTS="${TEST_RELEASE_SHOTS:-}" \
+      npm --prefix "$repo/frontend" test -- reports.spec.ts --output "$qa/reports-$label"
+  fi
   compose down
   printf 'Verified %s path on APP_PORT=%s and HOST_PORT=%s.\n' "$label" "$appport" "$hostport"
 done
