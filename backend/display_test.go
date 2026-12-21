@@ -76,7 +76,7 @@ func TestNewDisplayDefaultsPreserveSavedPalettes(t *testing.T) {
 	}
 
 	for _, revision := range []int{1, 2} {
-		if _, err := s.db.ExecContext(ctx, "UPDATE display_palette SET called='#b34137', presenting='#2a704e', revision=?; ALTER TABLE faculty_invites DROP COLUMN sealed_bearer; ALTER TABLE queue_events DROP COLUMN actor_session; ALTER TABLE queue_events DROP COLUMN faculty_name; PRAGMA user_version=5", revision); err != nil {
+		if _, err := s.db.ExecContext(ctx, "UPDATE display_palette SET called='#b34137', presenting='#2a704e', revision=?; ALTER TABLE faculty_invites DROP COLUMN sealed_bearer; ALTER TABLE queue_events DROP COLUMN actor_session; ALTER TABLE queue_events DROP COLUMN faculty_name; ALTER TABLE faculties DROP COLUMN queue_day; ALTER TABLE faculties DROP COLUMN archived_at; ALTER TABLE queue_events DROP COLUMN queue_day; ALTER TABLE queue_events DROP COLUMN presentation_room; DROP TABLE public_qr; PRAGMA user_version=5", revision); err != nil {
 			t.Fatal(err)
 		}
 		upgraded, err := openStore(ctx, cfg)

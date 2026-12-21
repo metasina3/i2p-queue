@@ -26,6 +26,16 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "inspect-db" && len(args) <= 2 {
+		path := envDefault("DB_PATH", "data/queue.db")
+		if len(args) == 2 {
+			path = args[1]
+		}
+		return printDatabaseDiagnostics(context.Background(), path, os.Stdout)
+	}
+	if len(args) == 3 && args[0] == "snapshot-db" {
+		return snapshotDatabase(context.Background(), args[1], args[2], os.Stdout)
+	}
 	c, err := runtimeConfig()
 	if err != nil {
 		return err
@@ -48,11 +58,26 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	initializing := len(args) == 1 && args[0] == "init-db"
+	if os.Getenv("REQUIRE_EXISTING_DB") == "true" && !initializing {
+		info, err := os.Stat(c.dbPath)
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return errors.New("queue database is missing; initialize a fresh install or migrate the existing volume first")
+		}
+	}
+	if initializing {
+		if _, err := os.Lstat(c.dbPath); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("initialization requires an empty destination directory")
+		}
+	}
 	s, err := openStore(ctx, c)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer s.db.Close()
+	if initializing {
+		return nil
+	}
 	if len(args) == 1 && args[0] == "rotate-admin" {
 		return s.rotateAdmin(ctx, os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD"))
 	}
@@ -94,6 +119,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	go a.announceMidnight(ctx)
 	httpServer := &http.Server{
 		Addr: net.JoinHostPort("0.0.0.0", c.port), Handler: a,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second,

@@ -60,9 +60,10 @@ func newServer(c config, s *store) (*server, error) {
 	}{{&a.page, false}, {&a.staffPage, true}} {
 		var page bytes.Buffer
 		if err := t.Execute(&page, struct {
-			Root  string
-			Staff bool
-		}{c.prefix + "/", target.staff}); err != nil {
+			Root      string
+			Staff     bool
+			PublicURL string
+		}{c.prefix + "/", target.staff, c.origin + c.prefix + "/"}); err != nil {
 			return nil, err
 		}
 		*target.page = page.Bytes()
@@ -79,12 +80,17 @@ func newServer(c config, s *store) (*server, error) {
 	a.api.HandleFunc("GET /api/admin/faculties", a.getState("admin"))
 	a.api.HandleFunc("POST /api/admin/faculties", a.mutate("admin", "create"))
 	a.api.HandleFunc("PATCH /api/admin/faculties/{id}", a.mutate("admin", "edit"))
+	a.api.HandleFunc("POST /api/admin/faculties/{id}/archive", a.mutate("admin", "archive"))
+	a.api.HandleFunc("POST /api/admin/faculties/{id}/restore", a.mutate("admin", "restore"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/password", a.mutate("admin", "password"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/actions", a.mutate("admin", "action"))
 	a.api.HandleFunc("GET /api/admin/events", a.events)
 	a.api.HandleFunc("GET /api/admin/timeline", a.timeline)
+	a.api.HandleFunc("GET /api/admin/timeline/days", a.historyDays)
+	a.api.HandleFunc("POST /api/admin/reports/{format}", a.report)
 	a.api.HandleFunc("GET /api/admin/display", a.getPalette)
 	a.api.HandleFunc("PUT /api/admin/display", a.putPalette)
+	a.api.HandleFunc("PUT /api/admin/display/qr", a.updateQR)
 	a.api.HandleFunc("POST /api/auth/staff/invite", a.redeemInvite)
 	a.api.HandleFunc("POST /api/staff/password/reveal", a.reveal("staff"))
 	a.api.HandleFunc("POST /api/admin/faculties/{id}/password/reveal", a.reveal("admin"))
@@ -315,7 +321,10 @@ func (a *server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *server) state(ctx context.Context, tx *sql.Tx, token, role string) (any, error) {
+func (a *server) state(ctx context.Context, tx *sql.Tx, token, role, day string) (any, error) {
+	if err := rollQueueDay(ctx, tx, day); err != nil {
+		return nil, err
+	}
 	if role == "public" {
 		rows, err := faculties(ctx, tx, "WHERE active=1")
 		pub := make([]publicFaculty, 0, len(rows))
@@ -336,7 +345,7 @@ func (a *server) state(ctx context.Context, tx *sql.Tx, token, role string) (any
 	if role == "staff" {
 		return faculties(ctx, tx, "WHERE id=?", p.FacultyID)
 	}
-	return a.adminRoster(ctx, tx)
+	return a.adminRoster(ctx, tx, day)
 }
 
 func (a *server) getState(role string) http.HandlerFunc {
@@ -348,7 +357,10 @@ func (a *server) getState(role string) http.HandlerFunc {
 			return
 		}
 		defer tx.Rollback()
-		state, err := a.state(ctx, tx, a.token(r), role)
+		state, err := a.state(ctx, tx, a.token(r), role, dayKey(a.store.now()))
+		if err == nil {
+			err = tx.Commit()
+		}
 		if err != nil {
 			writeError(w, err)
 			return

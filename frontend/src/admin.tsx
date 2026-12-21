@@ -3,13 +3,15 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { actionLabel, api, ApiError, asciiDigits, errorMessage, fa, numberText, roomText, statusLabel, url, type Action, type AdminFaculty, type Faculty, type QueueEvent } from './api'
 import { ConfirmQueue, Connection, Counter, Dialog, Feedback, Header, QueueControls } from './common'
 import { CredentialExport, FacultyAccess, FacultyQR } from './access'
+import { QRSettings } from './publicqr'
 import { DisplaySettings } from './display'
+import { Reports } from './reports'
 import { QueueTimeline } from './timeline'
 import { numberStyle, type StateColors } from './palette'
 import { useCommand, useLive, type Commands } from './live'
 
-type Section = 'faculties' | 'timeline' | 'events'
-type Editor = { kind: 'create' } | { kind: 'edit' | 'password' | 'queue' | 'access' | 'qr', faculty: Faculty }
+type Section = 'faculties' | 'timeline' | 'events' | 'reports'
+type Editor = { kind: 'create' } | { kind: 'edit' | 'password' | 'queue' | 'access' | 'qr' | 'archive' | 'restore', faculty: Faculty }
 const eventTime = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'short', timeStyle: 'short' })
 
 function randomPIN() {
@@ -24,16 +26,17 @@ function asPosition(value: string) {
   return /^\d{1,4}$/.test(adjusted) ? Number(adjusted) : 0
 }
 
-function RecentTickets({ faculty, colors }: { faculty: AdminFaculty, colors: StateColors }) {
-  const prior = faculty.recent_attendance ?? []
-  return <div className="recent-tickets" aria-label="نوبت فعلی و سه نوبت قبلی">
-    <div className="recent-ticket current-ticket" style={numberStyle(colors[faculty.status])} aria-label={'نوبت فعلی ' + numberText(faculty) + '، ' + statusLabel[faculty.status]}>
-      <strong>{numberText(faculty)}</strong><small>{faculty.status === 'called' ? 'در انتظار' : statusLabel[faculty.status]}</small>
-    </div>
-    {prior.map(outcome => <div key={outcome.number} className="recent-ticket past-ticket" style={numberStyle(colors[outcome.status])}
-      aria-label={'نوبت ' + fa(outcome.number) + '، ' + (outcome.status === 'presenting' ? 'حاضر' : outcome.status === 'absent' ? 'غایب' : 'نامشخص')}>
-      <strong>{fa(outcome.number)}</strong><small>{outcome.status === 'presenting' ? 'حاضر' : outcome.status === 'absent' ? 'غایب' : 'نامشخص'}</small>
-    </div>)}
+function Absences({ faculty, colors }: { faculty: AdminFaculty, colors: StateColors }) {
+  const [expanded, setExpanded] = useState(false)
+  const all = faculty.absences ?? []
+  if (all.length === 0) return <p className="muted">بدون غایب</p>
+  return <div className="absence-summary" aria-label="غایبین امروز">
+    <small>{fa(all.length)} غایب</small>
+    <ul className="absence-numbers">{(expanded ? all : all.slice(0, 8)).map(ticket =>
+      <li key={ticket.id} style={numberStyle(colors.absent)}>{fa(ticket.number)}</li>)}</ul>
+    {all.length > 8 && <button className="quiet" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      {expanded ? 'نمایش کمتر' : 'همهٔ شماره‌ها'}
+    </button>}
   </div>
 }
 
@@ -42,7 +45,10 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
   const online = live.link === 'live'
   const command = useCommand('admin', online, expired)
   const display = window.location.pathname === url('admin/display')
-  const [section, setSection] = useState<Section>(window.location.hash === '#events' ? 'events' : window.location.hash === '#timeline' ? 'timeline' : 'faculties')
+  const [section, setSection] = useState<Section>(window.location.hash === '#events' ? 'events' : window.location.hash === '#timeline' ? 'timeline' : window.location.hash === '#reports' ? 'reports' : 'faculties')
+  const [archived, setArchived] = useState(false)
+  const [focusedFaculty, setFocusedFaculty] = useState<number>()
+  const roster = live.faculties.filter(f => Boolean(f.archived_at) === archived)
   const [exportOpen, setExportOpen] = useState(false)
   const [editor, setEditor] = useState<Editor>()
   const [events, setEvents] = useState<QueueEvent[]>([])
@@ -85,12 +91,15 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
           {display ? <>
             <a href={url('admin')}><Building2 aria-hidden="true" />دانشکده‌ها</a>
             <a href={url('admin') + '#timeline'}><PanelsTopLeft aria-hidden="true" />نمای زنده نوبت‌ها</a>
+            <a href={url('admin') + '#reports'}><Download aria-hidden="true" />گزارش‌ها و خروجی</a>
             <a href={url('admin') + '#events'}><ClipboardList aria-hidden="true" />تاریخچه نوبت‌ها</a>
           </> : <>
             <button className={section === 'faculties' ? 'current' : 'quiet'} aria-current={section === 'faculties' ? 'page' : undefined}
               onClick={() => setSection('faculties')}><Building2 aria-hidden="true" />دانشکده‌ها</button>
             <button className={section === 'timeline' ? 'current' : 'quiet'} aria-current={section === 'timeline' ? 'page' : undefined}
-              onClick={() => setSection('timeline')}><PanelsTopLeft aria-hidden="true" />نمای زنده نوبت‌ها</button>
+              onClick={() => { setFocusedFaculty(undefined); setSection('timeline') }}><PanelsTopLeft aria-hidden="true" />نمای زنده نوبت‌ها</button>
+            <button className={section === 'reports' ? 'current' : 'quiet'} aria-current={section === 'reports' ? 'page' : undefined}
+              onClick={() => { setFocusedFaculty(undefined); setSection('reports') }}><Download aria-hidden="true" />گزارش‌ها و خروجی</button>
             <button className={section === 'events' ? 'current' : 'quiet'} aria-current={section === 'events' ? 'page' : undefined}
               onClick={() => setSection('events')}><ClipboardList aria-hidden="true" />تاریخچه نوبت‌ها</button>
           </>}
@@ -101,40 +110,48 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       </aside>
       <main className="admin-main">
         <header className="page-title">
-          <h1>{display ? 'تنظیمات نمایش' : section === 'faculties' ? 'دانشکده‌ها' : section === 'timeline' ? 'نمای زنده نوبت‌ها' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
+          <h1>{display ? 'تنظیمات نمایش' : section === 'faculties' ? 'دانشکده‌ها' : section === 'timeline' ? 'نمای زنده نوبت‌ها' : section === 'reports' ? 'گزارش‌ها و خروجی' : 'تاریخچه نوبت‌ها'}</h1><Connection link={live.link} />
         </header>
-        {display ? <DisplaySettings palette={live.palette} online={online} expired={expired} /> : section === 'timeline' ? <QueueTimeline faculties={live.faculties} colors={live.palette} online={online} received={live.received}
-          revision={historyVersion} expired={expired} /> : section === 'faculties' ? <>
+        {display ? <><DisplaySettings palette={live.palette} online={online} expired={expired} /><QRSettings layout={live.qr} online={online} /></> : section === 'timeline' ? <QueueTimeline faculties={live.faculties} colors={live.palette} online={online} received={live.received}
+          revision={historyVersion} today={live.day} initialFaculty={focusedFaculty} expired={expired} /> : section === 'reports'
+          ? <Reports faculties={live.faculties} today={live.day} initialFaculty={focusedFaculty} online={online} /> : section === 'faculties' ? <>
           <div className="list-toolbar">
             <p>{live.received ? `${fa(live.faculties.filter(f => f.active).length)} از ${fa(live.faculties.length)} دانشکده فعال` : 'در انتظار وضعیت دانشکده‌ها'}</p>
             <div className="buttons">
+              <button aria-pressed={archived} onClick={() => setArchived(value => !value)}>{archived ? 'فهرست دانشکده‌ها' : 'بایگانی‌شده‌ها'}</button>
               <button className="primary" disabled={blocked} onClick={() => setEditor({ kind: 'create' })}>
                 <Plus aria-hidden="true" />افزودن دانشکده</button>
               <button disabled={blocked || live.faculties.length === 0} onClick={() => setExportOpen(true)}>
                 <Download aria-hidden="true" />خروجی رمزها</button>
             </div>
           </div>
-          {live.faculties.length > 0 && <div className="faculty-table">
-            <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>نوبت فعلی و سه نوبت قبلی</span><span>مدیریت</span></div>
+          {roster.length > 0 && <div className="faculty-table">
+            <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>غایبین امروز</span><span>مدیریت</span></div>
             <ul aria-label="فهرست دانشکده‌ها">
-              {live.faculties.map(f => <li className="faculty-row" key={f.faculty_id}>
+              {roster.map(f => <li className="faculty-row" key={f.faculty_id}>
                 <div className="faculty-name">
                   <div><strong><bdi>{f.name}</bdi></strong>
                     {f.presentation_room && <small className="faculty-room"><bdi>{roomText(f.presentation_room)}</bdi></small>}
-                  </div><small>{f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست · ترتیب {fa(f.position)}</small>
+                  </div><small>{f.archived_at ? 'بایگانی‌شده' : f.active ? 'فعال' : 'غیرفعال'} · {fa(f.sessions.length)} نشست · ترتیب {fa(f.position)}</small>
                 </div>
-                <RecentTickets faculty={f} colors={live.palette} />
+                <Absences faculty={f} colors={live.palette} />
                 <div className="row-actions">
-                  <button disabled={blocked} onClick={() => setEditor({ kind: 'queue', faculty: f })}>نوبت</button>
+                  <button disabled={blocked || !!f.archived_at} onClick={() => setEditor({ kind: 'queue', faculty: f })}>نوبت</button>
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'edit', faculty: f })}>ویرایش</button>
                   <button disabled={blocked} onClick={() => setEditor({ kind: 'access', faculty: f })}>دسترسی</button>
                   <button className="qr-shortcut" title="نمایش QR Code" aria-label="نمایش QR Code" disabled={blocked || !f.active}
                     onClick={() => setEditor({ kind: 'qr', faculty: f })}><QrCode aria-hidden="true" /></button>
+                  <button onClick={() => { setFocusedFaculty(f.faculty_id); setSection('timeline') }}>تاریخچه</button>
+                  <button onClick={() => { setFocusedFaculty(f.faculty_id); setSection('reports') }}>گزارش</button>
+                  <button className={f.archived_at ? undefined : 'danger'} disabled={blocked}
+                    onClick={() => setEditor({ kind: f.archived_at ? 'restore' : 'archive', faculty: f })}>
+                    {f.archived_at ? 'بازیابی' : 'حذف'}
+                  </button>
                 </div>
               </li>)}
             </ul>
           </div>}
-          {live.received && live.faculties.length === 0 && <p className="empty-panel">هنوز دانشکده‌ای ثبت نشده است</p>}
+          {live.received && roster.length === 0 && <p className="empty-panel">{archived ? 'دانشکده‌ای در بایگانی نیست' : 'دانشکده‌ای در فهرست نیست'}</p>}
           {!editor && !confirmation && <Feedback command={command} online={online} />}
         </> : <>
           {eventError && <p className="feedback failure" role="alert">{eventError}</p>}
@@ -150,8 +167,20 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
       </main>
     </div>
     {exportOpen && <CredentialExport online={online} expired={expired} close={() => setExportOpen(false)} />}
-    {editor && editor.kind !== 'queue' && editor.kind !== 'access' && editor.kind !== 'qr' && <FacultyForm editor={editor} initialPosition={suggestedPosition}
+    {editor && (editor.kind === 'create' || editor.kind === 'edit' || editor.kind === 'password') && <FacultyForm editor={editor} initialPosition={suggestedPosition}
       command={command} online={online} close={() => setEditor(undefined)} />}
+    {(editor?.kind === 'archive' || editor?.kind === 'restore') && selected &&
+      <Dialog title={editor.kind === 'archive' ? 'دانشکده بایگانی شود؟' : 'دانشکده بازیابی شود؟'} close={() => setEditor(undefined)}>
+        <p><bdi>{selected.name}</bdi>{editor.kind === 'archive'
+          ? ' از نمایشگر حذف می‌شود، نشست‌ها و رمزینهٔ ورود باطل می‌شوند و تاریخچه باقی می‌ماند.'
+          : ' دوباره در فهرست فعال‌ها و نمایشگر قرار می‌گیرد.'}</p>
+        <div className="buttons"><button className={editor.kind === 'archive' ? 'danger solid' : 'primary'} disabled={blocked} onClick={() => {
+          command.run({ method: 'POST', path: `admin/faculties/${selected.faculty_id}/${editor.kind}`,
+            data: { expected_revision: selected.revision, confirm: true }, onComplete: () => setEditor(undefined) })
+        }}>{editor.kind === 'archive' ? 'بایگانی دانشکده' : 'بازیابی دانشکده'}</button>
+          <button onClick={() => setEditor(undefined)}>انصراف</button></div>
+        <Feedback command={command} online={online} />
+      </Dialog>}
     {editor?.kind === 'access' && selected && <FacultyAccess faculty={selected} online={online} expired={expired}
       close={() => setEditor(undefined)} rotate={() => setEditor({ kind: 'password', faculty: selected })} />}
     {editor?.kind === 'qr' && selected && <FacultyQR key={selected.faculty_id} faculty={selected} online={online} expired={expired} close={() => setEditor(undefined)} />}
@@ -240,7 +269,7 @@ function FacultyForm({ editor, initialPosition, command, online, close }: {
           <RefreshCw aria-hidden="true" />تولید رمز تصادفی</button></div>
       </div>}
       {!editingPassword && <>
-        <label className="checkbox"><input type="checkbox" checked={active} onChange={event => {
+        <label className="checkbox"><input type="checkbox" disabled={!!faculty?.archived_at} checked={active} onChange={event => {
           setActive(event.target.checked)
           setConfirmDisable(false)
         }} />نمایش دانشکده و دسترسی منشی فعال باشد</label>

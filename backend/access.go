@@ -348,9 +348,15 @@ type adminFaculty struct {
 	PasswordAvailable bool               `json:"password_available"`
 	InviteExpires     int64              `json:"invite_expires_at"`
 	RecentAttendance  []recentAttendance `json:"recent_attendance"`
+	Absences          []absenceSummary   `json:"absences"`
 }
 
-func (a *server) adminRoster(ctx context.Context, tx *sql.Tx) ([]adminFaculty, error) {
+type absenceSummary struct {
+	ID     int64 `json:"id"`
+	Number int   `json:"number"`
+}
+
+func (a *server) adminRoster(ctx context.Context, tx *sql.Tx, day string) ([]adminFaculty, error) {
 	roster, err := faculties(ctx, tx, "")
 	if err != nil {
 		return nil, err
@@ -358,7 +364,7 @@ func (a *server) adminRoster(ctx context.Context, tx *sql.Tx) ([]adminFaculty, e
 	result := make([]adminFaculty, len(roster))
 	positions := make(map[int64]int, len(roster))
 	for i, f := range roster {
-		result[i] = adminFaculty{faculty: f, Sessions: []sessionSummary{}, RecentAttendance: []recentAttendance{}}
+		result[i] = adminFaculty{faculty: f, Sessions: []sessionSummary{}, RecentAttendance: []recentAttendance{}, Absences: []absenceSummary{}}
 		positions[f.ID] = i
 	}
 	// The latest committed advance records the outcome of the previous ticket.
@@ -387,6 +393,20 @@ func (a *server) adminRoster(ctx context.Context, tx *sql.Tx) ([]adminFaculty, e
 	}
 	if err := history.Err(); err != nil {
 		return nil, err
+	}
+	start, end, err := dayBounds(day)
+	if err != nil {
+		return nil, err
+	}
+	tickets, err := timeline(ctx, tx, start, end)
+	if err != nil {
+		return nil, err
+	}
+	for _, ticket := range tickets {
+		if ticket.Status == "absent" {
+			i := positions[ticket.FacultyID]
+			result[i].Absences = append(result[i].Absences, absenceSummary{ID: ticket.ID, Number: ticket.Number})
+		}
 	}
 	now := time.Now().Unix()
 	rows, err := tx.QueryContext(ctx, `SELECT c.faculty_id,c.sealed_password IS NOT NULL,coalesce(i.expires_at,0)

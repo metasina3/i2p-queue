@@ -152,3 +152,9 @@
 - Schema 7 extends the append-only queue history with the acting session reference and the faculty name at the time of each action. Prior history remains available, and the operations guide includes a query for all recorded absences.
 - The local deployment image built successfully. The branch CI run packages its tested Linux amd64 image and Compose configuration as a downloadable artifact.
 - Go vet and race tests passed. Chromium verified the public board at 1080p and 4K and the staff attendance flow over Caddy and Nginx. A same-volume schema 6 upgrade to schema 7 and SQLite backup verified existing history and the new absence audit.
+
+## 19. v1.5.0 workday, ledger and deployment
+
+- Started from `main` at `9953bd7` (v1.4.0). Go vet and fresh race tests passed for the new workday, archive, reporting, QR and diagnostics code. TypeScript production build passed.
+- v1.4.0 stored queue events without a day-scoped counter. Its date navigation requested a one-day range without exposing actual dates present in the database. Its TV retained a 24-hour snapshot independent of the business day. This revision splits current state from history, exposes Tehran dates with actual calls, and distinguishes a disconnected screen from an empty date. Whether the reported server still has its original events requires the new read-only inspection on that server.
+- Bind-mount initialization and migration now reject an empty or ambiguous destination during upgrade. Local image and release QA are in progress.

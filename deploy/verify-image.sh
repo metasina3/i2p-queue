@@ -8,7 +8,9 @@ project="i2p-qa-$(basename "$qa" | cut -d. -f3 | tr '[:upper:]' '[:lower:]')"
 envfile="$qa/test.env"
 compose() { docker compose -p "$project" --env-file "$envfile" -f "$repo/compose.yaml" "$@"; }
 cleanup() {
-  if [[ -f "$envfile" ]]; then compose down --volumes --remove-orphans >/dev/null 2>&1 || true; fi
+  if [[ -f "$envfile" ]]; then compose down --remove-orphans >/dev/null 2>&1 || true; fi
+  docker run --rm --network none --user 0:0 --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add FOWNER \
+    --mount "type=bind,src=$qa,dst=/qa" --entrypoint sh "$image" -ec 'for path in /qa/*-data; do rm -rf -- "$path"; done' >/dev/null 2>&1 || true
   rm -rf -- "$qa"
 }
 trap cleanup EXIT
@@ -23,11 +25,14 @@ ALLOW_INSECURE_HTTP=true
 BASE_PATH=$base
 APP_PORT=$appport
 HOST_PORT=$hostport
+I2P_DATA_DIR=$qa/$label-data
 ADMIN_USERNAME=qa-admin
 ADMIN_PASSWORD=synthetic-only-admin
 STAFF_LOOKUP_KEY=$(openssl rand -base64 32)
 FACULTY_PASSWORD_ENCRYPTION_KEY=$(openssl rand -base64 32)
 ENV
+  COMPOSE_FILE="$repo/compose.yaml" COMPOSE_PROJECT_NAME="$project" COMPOSE_ENV_FILES="$envfile" \
+    "$repo/deploy/init-data.sh" "$qa/$label-data"
   compose up --wait --wait-timeout 60 --pull never
   if [[ "$base" != / ]]; then
     [[ $(curl -s -o /dev/null -w '%{http_code}:%{redirect_url}' "http://127.0.0.1:$hostport${base%/}") == "308:http://127.0.0.1:$hostport${base%/}/" ]]
@@ -61,20 +66,8 @@ with sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True) as db:
     assert absence[0][4] and absence[0][5]
     assert db.execute("SELECT presentation_room FROM faculties WHERE position=12").fetchone() == ("سالن جلسات 03",)
 PY
-    compose stop queue
-    compose cp "$qa/restored.db" queue:/data/.restore.db
-    queue_container=$(compose ps -aq queue)
-    queue_volume=$(docker inspect "$queue_container" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
-    test -n "$queue_volume"
-    docker run --rm --user 0:0 --network none --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
-      -v "$queue_volume:/data" --entrypoint sh "$image" -ec '
-        test -s /data/.restore.db
-        chown 10001:10001 /data/.restore.db
-        chmod 600 /data/.restore.db
-        rm -f /data/queue.db-wal /data/queue.db-shm
-        mv /data/.restore.db /data/queue.db
-      '
-    compose run --rm --no-deps queue revoke-access
+    COMPOSE_FILE="$repo/compose.yaml" COMPOSE_PROJECT_NAME="$project" COMPOSE_ENV_FILES="$envfile" \
+      "$repo/deploy/restore-data.sh" "$qa/restored.db" "$qa/$label-data"
     compose up --wait --wait-timeout 60 --pull never
     [[ "$before" == "$(curl -fsS "http://127.0.0.1:$hostport${base%/}/api/public/state")" ]]
     TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_TV_SHOTS="${TEST_TV_SHOTS:-}" npm --prefix "$repo/frontend" test -- tv-board.spec.ts --output "$qa/tv-$label"
@@ -84,6 +77,8 @@ PY
     npm --prefix "$repo/frontend" test -- access.spec.ts --output "$qa/access-$label"
   TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" \
     npm --prefix "$repo/frontend" test -- display.spec.ts --output "$qa/display-$label"
-  compose down --volumes
+  TEST_ORIGIN="http://127.0.0.1:$hostport" TEST_BASE="$base" TEST_RELEASE_SHOTS="${TEST_RELEASE_SHOTS:-}" \
+    npm --prefix "$repo/frontend" test -- public-layout.spec.ts --output "$qa/qr-$label"
+  compose down
   printf 'Verified %s path on APP_PORT=%s and HOST_PORT=%s.\n' "$label" "$appport" "$hostport"
 done
