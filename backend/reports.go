@@ -237,9 +237,6 @@ func writeReportXLSX(out io.Writer, table reportTable, logos []image.Image) erro
 	if err := writeXLSXReportHeader(file, sheet, table, logos); err != nil {
 		return err
 	}
-	if err := file.SetSheetProps(sheet, &excelize.SheetPropsOptions{FitToPage: new(true)}); err != nil {
-		return err
-	}
 	if err := file.SetPageLayout(sheet, &excelize.PageLayoutOptions{
 		Size: new(9), Orientation: new("landscape"), FitToWidth: new(1), FitToHeight: new(0),
 	}); err != nil {
@@ -288,6 +285,10 @@ func writeReportXLSX(out io.Writer, table reportTable, logos []image.Image) erro
 		return err
 	}
 	if err := file.AutoFilter(sheet, "A4:"+end, nil); err != nil {
+		return err
+	}
+	// AutoFilter replaces the sheet properties. Apply the print setting after it.
+	if err := file.SetSheetProps(sheet, &excelize.SheetPropsOptions{FitToPage: new(true)}); err != nil {
 		return err
 	}
 	return file.Write(out)
