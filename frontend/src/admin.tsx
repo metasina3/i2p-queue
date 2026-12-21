@@ -143,7 +143,7 @@ export function Admin({ expired, logout }: { expired: () => void, logout: () => 
           {roster.length > 0 && <div className="faculty-table">
             <div className="faculty-table-head" aria-hidden="true"><span>دانشکده</span><span>غایبین امروز</span><span>مدیریت</span></div>
             <ul aria-label="فهرست دانشکده‌ها">
-              {roster.map(f => <li className="faculty-row" key={f.faculty_id}>
+              {roster.map(f => <li className="faculty-row" key={f.faculty_id} data-faculty={f.faculty_id}>
                 <div className="faculty-name">
                   <div><strong><bdi>{f.name}</bdi></strong>
                     {f.presentation_room && <small className="faculty-room"><bdi>{roomText(f.presentation_room)}</bdi></small>}
