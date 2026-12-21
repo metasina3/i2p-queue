@@ -7,11 +7,17 @@ import (
 	"fmt"
 	"image/png"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -107,6 +113,87 @@ func TestTehranDaysArchiveAndDiagnosticBackup(t *testing.T) {
 	}
 }
 
+func TestMidnightSnapshotKeepsAllScopesInSync(t *testing.T) {
+	s, c, admin := setupStore(t)
+	ctx := t.Context()
+	before := time.Date(2026, 12, 21, 23, 59, 59, 0, tehran)
+	var timestamp atomic.Int64
+	timestamp.Store(before.Unix())
+	s.now = func() time.Time { return time.Unix(timestamp.Load(), 0) }
+	f := createFaculty(t, s, admin, 1, staffPassword)
+	staff, err := s.login(ctx, "staff", "", staffPassword, sessionClient{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, err = s.mutate(ctx, staff, "staff", "action", 0, mutation{OperationID: op(30), Revision: f.Revision, Action: "next"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := accessServer(t, s, c)
+	host := httptest.NewServer(a)
+	defer host.Close()
+	endpoint := "ws" + strings.TrimPrefix(host.URL, "http") + a.prefix + "/ws"
+	type snapshot struct {
+		Day       string          `json:"day"`
+		Faculties []publicFaculty `json:"faculties"`
+	}
+	check := func(conn *websocket.Conn, day, status string, number int) int64 {
+		t.Helper()
+		if err := conn.SetReadDeadline(time.Now().Add(4 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		// Staff presence can send another snapshot while later scopes connect.
+		for {
+			var state snapshot
+			if err := conn.ReadJSON(&state); err != nil {
+				t.Fatalf("waiting for %s / %s: %v", day, status, err)
+			}
+			if state.Day != day {
+				continue
+			}
+			if len(state.Faculties) != 1 || state.Faculties[0].Number != number || state.Faculties[0].Status != status {
+				t.Fatalf("unexpected %s snapshot: %+v", day, state)
+			}
+			return state.Faculties[0].Revision
+		}
+	}
+	var sockets []*websocket.Conn
+	for _, binding := range []struct{ scope, token string }{{"staff", staff}, {"admin", admin}, {"", ""}} {
+		headers := http.Header{"Origin": {a.origin}}
+		if binding.token != "" {
+			headers.Set("Cookie", (&http.Cookie{Name: cookieName, Value: binding.token}).String())
+		}
+		conn, _, err := websocket.DefaultDialer.DialContext(ctx, endpoint+"?scope="+binding.scope, headers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		check(conn, "2026-12-21", "called", 1)
+		sockets = append(sockets, conn)
+	}
+	midnight := nextMidnight(before)
+	if !midnight.Equal(before.Add(time.Second)) {
+		t.Fatalf("Tehran midnight: %s", midnight)
+	}
+	timestamp.Store(midnight.Unix())
+	a.hub.notify() // The production midnight timer sends this same notification.
+	for _, conn := range sockets {
+		if rev := check(conn, "2026-12-22", "idle", 0); rev != f.Revision+1 {
+			t.Fatalf("rollover revision = %d, want %d", rev, f.Revision+1)
+		}
+	}
+	var count int
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM queue_events").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("rollover wrote a queue event: %d %v", count, err)
+	}
+	expectStatus(t, request(a, "POST", fmt.Sprintf("/api/admin/faculties/%d/archive", f.ID), admin,
+		fmt.Sprintf(`{"operation_id":"%s","expected_revision":%d,"confirm":true}`, op(31), f.Revision+1), a.origin), 200)
+	if _, _, err := sockets[0].ReadMessage(); !websocket.IsCloseError(err, 4401) {
+		t.Fatalf("archived faculty's staff socket remained authorized: %v", err)
+	}
+}
+
 func TestAttendanceReportsUseEffectiveRowsAndPaginate(t *testing.T) {
 	s, c, admin := setupStore(t)
 	ctx := t.Context()
@@ -130,7 +217,7 @@ func TestAttendanceReportsUseEffectiveRowsAndPaginate(t *testing.T) {
 	if err != nil || fmt.Sprint(table.rows[0][1:]) != "[34 0 33 1]" {
 		t.Fatalf("stats: %+v %v", table, err)
 	}
-	if err := writeReportXLSX(&stats, table); err != nil {
+	if err := writeReportXLSX(&stats, table, nil); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := a.reportData(ctx, admin, reportRequest{Kind: "absent", FacultyIDs: []int64{f.ID}})
@@ -138,7 +225,11 @@ func TestAttendanceReportsUseEffectiveRowsAndPaginate(t *testing.T) {
 		t.Fatalf("detail: %d %v", len(detail.rows), err)
 	}
 	var output bytes.Buffer
-	if err := writeReportXLSX(&output, detail); err != nil {
+	logos := reportLogos("../assets/branding")
+	if len(logos) != 3 {
+		t.Fatalf("expected all three official marks, got %d", len(logos))
+	}
+	if err := writeReportXLSX(&output, detail, logos); err != nil {
 		t.Fatal(err)
 	}
 	book, err := excelize.OpenReader(bytes.NewReader(output.Bytes()))
@@ -146,9 +237,33 @@ func TestAttendanceReportsUseEffectiveRowsAndPaginate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer book.Close()
-	rows, err := book.GetRows("گزارش نوبت‌ها")
-	if err != nil || len(rows) != 34 || rows[1][2] != "33" || rows[33][2] != "1" || rows[1][7] != "غایب" {
+	const sheet = "گزارش نوبت‌ها"
+	rows, err := book.GetRows(sheet)
+	if err != nil || len(rows) != 37 || rows[0][0] != detail.title || rows[4][2] != "33" || rows[36][2] != "1" || rows[4][7] != "غایب" {
 		t.Fatalf("XLSX: %d %v", len(rows), err)
+	}
+	for _, cell := range []string{"C1", "D1", "E1"} {
+		pictures, err := book.GetPictures(sheet, cell)
+		if err != nil || len(pictures) != 1 {
+			t.Fatalf("XLSX official mark at %s: %v", cell, err)
+		}
+	}
+	stamp, err := book.GetCellValue(sheet, "G5")
+	if err != nil || !bytes.Contains([]byte(stamp), []byte(reportDate(detail.rows[0][6].(time.Time)))) {
+		t.Fatalf("XLSX display date: %q %v", stamp, err)
+	}
+	raw, err := book.GetCellValue(sheet, "G5", excelize.Options{RawCellValue: true})
+	if _, parseErr := strconv.ParseFloat(raw, 64); err != nil || parseErr != nil {
+		t.Fatalf("XLSX native timestamp: %q %v %v", raw, err, parseErr)
+	}
+	props, err := book.GetSheetProps(sheet)
+	if err != nil || props.FitToPage == nil || !*props.FitToPage {
+		t.Fatalf("XLSX fit to page: %+v %v", props, err)
+	}
+	layout, err := book.GetPageLayout(sheet)
+	if err != nil || layout.Orientation == nil || *layout.Orientation != "landscape" ||
+		layout.FitToWidth == nil || *layout.FitToWidth != 1 || layout.FitToHeight == nil || *layout.FitToHeight != 0 {
+		t.Fatalf("XLSX print layout: %+v %v", layout, err)
 	}
 	output.Reset()
 	if err := writeReportPDF(&output, detail, nil); err != nil {

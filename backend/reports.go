@@ -186,10 +186,14 @@ func (a *server) reportData(ctx context.Context, token string, req reportRequest
 	return table, nil
 }
 
-func writeReportXLSX(out io.Writer, table reportTable) error {
+func writeReportXLSX(out io.Writer, table reportTable, logos []image.Image) error {
 	file := excelize.NewFile()
 	defer file.Close()
 	const sheet = "گزارش نوبت‌ها"
+	const headerRow = 4
+	if err := file.SetDefaultFont("Vazirmatn"); err != nil {
+		return err
+	}
 	if err := file.SetSheetName("Sheet1", sheet); err != nil {
 		return err
 	}
@@ -197,17 +201,20 @@ func writeReportXLSX(out io.Writer, table reportTable) error {
 	if err := file.SetSheetView(sheet, 0, &excelize.ViewOptions{RightToLeft: &rtl}); err != nil {
 		return err
 	}
-	if err := file.SetPanes(sheet, &excelize.Panes{Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft"}); err != nil {
+	if err := file.SetPanes(sheet, &excelize.Panes{Freeze: true, YSplit: headerRow, TopLeftCell: "A5", ActivePane: "bottomLeft"}); err != nil {
 		return err
 	}
 	header, err := file.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}, Alignment: &excelize.Alignment{Horizontal: "right"}, Fill: excelize.Fill{Type: "pattern", Color: []string{"F1EEE9"}, Pattern: 1}})
 	if err != nil {
 		return err
 	}
-	when, err := file.NewStyle(&excelize.Style{CustomNumFmt: new("yyyy-mm-dd hh:mm")})
+	body, err := file.NewStyle(&excelize.Style{Alignment: &excelize.Alignment{
+		Horizontal: "right", Vertical: "center", WrapText: true,
+	}})
 	if err != nil {
 		return err
 	}
+	dateStyles := make(map[string]int)
 	for i, col := range table.columns {
 		letter, err := excelize.ColumnNumberToName(i + 1)
 		if err != nil {
@@ -216,19 +223,39 @@ func writeReportXLSX(out io.Writer, table reportTable) error {
 		if err := file.SetColWidth(sheet, letter, letter, max(12, col.width*.62)); err != nil {
 			return err
 		}
-		if err := file.SetCellStr(sheet, letter+"1", col.title); err != nil {
+		if err := file.SetColStyle(sheet, letter, body); err != nil {
 			return err
 		}
-		if err := file.SetCellStyle(sheet, letter+"1", letter+"1", header); err != nil {
+		cell := letter + fmt.Sprint(headerRow)
+		if err := file.SetCellStr(sheet, cell, col.title); err != nil {
 			return err
 		}
+		if err := file.SetCellStyle(sheet, cell, cell, header); err != nil {
+			return err
+		}
+	}
+	if err := writeXLSXReportHeader(file, sheet, table, logos); err != nil {
+		return err
+	}
+	if err := file.SetSheetProps(sheet, &excelize.SheetPropsOptions{FitToPage: new(true)}); err != nil {
+		return err
+	}
+	if err := file.SetPageLayout(sheet, &excelize.PageLayoutOptions{
+		Size: new(9), Orientation: new("landscape"), FitToWidth: new(1), FitToHeight: new(0),
+	}); err != nil {
+		return err
+	}
+	if err := file.SetDefinedName(&excelize.DefinedName{
+		Name: "_xlnm.Print_Titles", RefersTo: "'" + sheet + "'!$1:$4", Scope: sheet,
+	}); err != nil {
+		return err
 	}
 	for i, row := range table.rows {
 		for j, value := range row {
 			if value == nil {
 				continue
 			}
-			cell, err := excelize.CoordinatesToCellName(j+1, i+2)
+			cell, err := excelize.CoordinatesToCellName(j+1, i+headerRow+1)
 			if err != nil {
 				return err
 			}
@@ -237,7 +264,18 @@ func writeReportXLSX(out io.Writer, table reportTable) error {
 				if err := file.SetCellValue(sheet, cell, local); err != nil {
 					return err
 				}
-				if err := file.SetCellStyle(sheet, cell, cell, when); err != nil {
+				// A literal Persian calendar date displays consistently across locales.
+				// The cell still contains the original local Excel date/time serial.
+				date := reportDate(stamp)
+				style, ok := dateStyles[date]
+				if !ok {
+					style, err = file.NewStyle(&excelize.Style{CustomNumFmt: new(`"` + date + `" hh:mm`), Alignment: &excelize.Alignment{Horizontal: "right", Vertical: "center"}})
+					if err != nil {
+						return err
+					}
+					dateStyles[date] = style
+				}
+				if err := file.SetCellStyle(sheet, cell, cell, style); err != nil {
 					return err
 				}
 			} else if err := file.SetCellValue(sheet, cell, value); err != nil {
@@ -245,14 +283,64 @@ func writeReportXLSX(out io.Writer, table reportTable) error {
 			}
 		}
 	}
-	end, err := excelize.CoordinatesToCellName(len(table.columns), max(2, len(table.rows)+1))
+	end, err := excelize.CoordinatesToCellName(len(table.columns), max(headerRow+1, len(table.rows)+headerRow))
 	if err != nil {
 		return err
 	}
-	if err := file.AutoFilter(sheet, "A1:"+end, nil); err != nil {
+	if err := file.AutoFilter(sheet, "A4:"+end, nil); err != nil {
 		return err
 	}
 	return file.Write(out)
+}
+
+func writeXLSXReportHeader(file *excelize.File, sheet string, table reportTable, logos []image.Image) error {
+	alignment := &excelize.Alignment{Horizontal: "right", Vertical: "center", WrapText: true}
+	title, err := file.NewStyle(&excelize.Style{
+		Font: &excelize.Font{Family: "Vazirmatn", Bold: true, Size: 14}, Alignment: alignment,
+	})
+	if err != nil {
+		return err
+	}
+	if err := file.SetCellStyle(sheet, "A1", "B1", title); err != nil {
+		return err
+	}
+	for row, label := range []string{table.title, "جشنواره ایده تا محصول دانشگاه ارومیه · " + table.period} {
+		cell := fmt.Sprintf("A%d", row+1)
+		if err := file.MergeCell(sheet, cell, fmt.Sprintf("B%d", row+1)); err != nil {
+			return err
+		}
+		if err := file.SetCellStr(sheet, cell, label); err != nil {
+			return err
+		}
+	}
+	if err := file.SetRowHeight(sheet, 1, 26); err != nil {
+		return err
+	}
+	if err := file.SetRowHeight(sheet, 2, 22); err != nil {
+		return err
+	}
+	for i, logo := range logos {
+		var content bytes.Buffer
+		if err := png.Encode(&content, logo); err != nil {
+			return err
+		}
+		cell, err := excelize.CoordinatesToCellName(i+3, 1)
+		if err != nil {
+			return err
+		}
+		bounds := logo.Bounds()
+		scale := 48 / float64(max(bounds.Dx(), bounds.Dy()))
+		if err := file.AddPictureFromBytes(sheet, cell, &excelize.Picture{
+			Extension: ".png", File: content.Bytes(),
+			Format: &excelize.GraphicOptions{
+				ScaleX: scale, ScaleY: scale, OffsetX: 8, OffsetY: 6,
+				LockAspectRatio: true, PrintObject: new(true),
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func reportLogos(dir string) []image.Image {
@@ -453,16 +541,17 @@ func (a *server) report(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(85 * time.Second))
 	var output bytes.Buffer
 	contentType := "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	logos := reportLogos(a.brandingDir)
 	switch format {
 	case "xlsx":
-		err = writeReportXLSX(&output, table)
+		err = writeReportXLSX(&output, table, logos)
 	case "pdf":
 		contentType = "application/pdf"
-		err = writeReportPDF(&output, table, reportLogos(a.brandingDir))
+		err = writeReportPDF(&output, table, logos)
 	case "png":
 		contentType = "image/png"
 		var paginated bool
-		paginated, err = writeReportPNG(&output, table, reportLogos(a.brandingDir))
+		paginated, err = writeReportPNG(&output, table, logos)
 		if paginated {
 			contentType, format = "application/zip", "zip"
 		}
